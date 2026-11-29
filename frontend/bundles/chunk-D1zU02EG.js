@@ -1,0 +1,1 @@
+import"./chunk-DbptWKdF.js";import{t as _}from"./chunk-DYsBDlhq.js";var a=[{path:``,data:{title:`My Leaves`,acl:_.ESS.Leaves.ACLs},loadComponent:()=>import(`./chunk-C7rXBw1B.js`).then(t=>t.MyLeavesComponent),title:`My Leaves`}];export{a as routes};

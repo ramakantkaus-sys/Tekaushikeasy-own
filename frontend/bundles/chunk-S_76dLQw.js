@@ -1,0 +1,1 @@
+import"./chunk-DbptWKdF.js";var e=[{path:`hostel`,data:{title:`Hostel Management`},loadChildren:()=>import(`./chunk-iijIQRxJ.js`).then(t=>t.routes)},{path:`library`,data:{title:`Library Management`},loadChildren:()=>import(`./chunk-DxWY_0kW.js`).then(t=>t.routes)}];export{e as routes};

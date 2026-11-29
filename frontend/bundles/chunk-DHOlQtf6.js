@@ -1,0 +1,1 @@
+import"./chunk-DbptWKdF.js";import"./chunk-D_JcwMfw.js";import"./chunk-DRibpfwI.js";import{i as Pt}from"./chunk-BA66SV_6.js";import{t as _}from"./chunk-DYsBDlhq.js";var a=[{path:``,data:{title:`Messages`,acl:_.Chategy.Home.ACLs},providers:[Pt({scope:`chategy`,alias:`chategy`})],loadComponent:()=>import(`./chunk-BjNMnQPD.js`).then(t=>t.ChategyPageComponent)}];export{a as routes};

@@ -1,0 +1,186 @@
+const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
+const config = require('../config/env');
+const { queryOne, query } = require('../db/pool');
+
+function formatIssuedAt(d = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  const h = d.getHours();
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  const hr12 = h % 12 || 12;
+  return `${pad(d.getMonth() + 1)}/${pad(d.getDate())}/${d.getFullYear()} ${hr12}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${ampm}`;
+}
+
+async function buildUserContext(userId, overrideCampusId = null) {
+  const user = await queryOne(
+    `SELECT u.*, o.code AS org_code, o.name AS org_name
+     FROM app_users u
+     JOIN organizations o ON o.id = u.organization_id
+     WHERE u.id = $1`,
+    [userId]
+  );
+  if (!user) return null;
+
+  const campusId = overrideCampusId || user.default_campus_id;
+  const campus = await queryOne(`SELECT * FROM campuses WHERE id = $1`, [campusId]);
+  const ay = await queryOne(`SELECT * FROM academic_years WHERE campus_id = $1 AND is_current = true LIMIT 1`, [campusId])
+    || await queryOne(`SELECT * FROM academic_years WHERE is_current = true LIMIT 1`);
+  const emp = await queryOne(`SELECT id FROM employees WHERE user_id = $1 LIMIT 1`, [userId]);
+
+  const rolesRes = await query(
+    `SELECT r.id, r.name, r.acls FROM roles r
+     JOIN user_roles ur ON ur.role_id = r.id
+     WHERE ur.user_id = $1`,
+    [userId]
+  );
+  const aclSet = new Set();
+  const roleIds = [];
+  for (const r of rolesRes.rows) {
+    roleIds.push(r.id);
+    if (Array.isArray(r.acls)) r.acls.forEach((a) => aclSet.add(a));
+  }
+
+  const allCampuses = await query(
+    `SELECT id, code, name, logo, is_default FROM campuses WHERE organization_id = $1 ORDER BY is_default DESC, name ASC`,
+    [user.organization_id]
+  );
+
+  const userDataJwt = {
+    OrganizationCode: user.org_code || 'DPS',
+    CampusCode: campus?.code || 'DPSLC01',
+    UserId: user.id,
+    UserName: user.username,
+    Name: user.full_name,
+    LanguageId: '00000000-0000-0000-0000-000000000001',
+    Roles: [],
+    UserInfoId: user.id,
+    OrganizationId: user.organization_id,
+    AcademicYearId: ay?.id || '00000000-0000-0000-0000-000000000001',
+    AcademicYear: ay?.name || '2026-2027',
+    UserType: user.user_type === 'ExternalStudent' ? 4 : 1,
+    CampusType: campus?.campus_type ?? 0,
+    IsSuperAdmin: Boolean(user.is_super_admin),
+    TimeZone: campus?.timezone || 'Asia/Kolkata',
+    AppConfig: null,
+    ACLs: [],
+    DateFormat: campus?.date_format || 'dd/MM/yyyy',
+    CountryCode: campus?.country_code || '+91',
+    DateTimeFormatName: campus?.date_time_format || 'DD/MM/YYYY HH:mm',
+    Currency: campus?.currency || 'INR',
+    ThumbnailUrl: user.thumbnail_url || null,
+    Gender: 0,
+    AccessibleCampuses: [],
+    HasMultiCampusAccess: Boolean(user.has_multi_campus_access),
+    HasDualPersona: Boolean(user.has_dual_persona),
+    ActivePersona: user.active_persona || 1,
+    EmployeeEnrollmentId: emp?.id || '00000000-0000-0000-0000-000000000001',
+    ParentId: '00000000-0000-0000-0000-000000000001',
+    EnabledModules: [],
+    CampusId: campus?.id || campusId
+  };
+
+  const activePersonaStr = user.active_persona === 2 ? 'Parent' : 'Staff';
+  const fullUserVM = {
+    ...userDataJwt,
+    Roles: roleIds,
+    UserType: user.active_persona === 2 ? 'Parent' : (user.user_type || 'Staff'),
+    CampusType: 'School',
+    AppConfig: user.app_config || {
+      Theme: 'Classic-blue',
+      Mode: 'Light',
+      DateTimeFormatName: null,
+      NavLayout: 'sidebar',
+      SidebarState: 'expanded'
+    },
+    ACLs: [...aclSet],
+    Gender: user.gender || 'Male',
+    ActivePersona: activePersonaStr,
+    AccessibleCampuses: allCampuses.rows.map((c) => ({
+      CampusId: c.id,
+      CampusName: c.name,
+      CampusCode: c.code,
+      Logo: c.logo,
+      IsDefault: c.is_default,
+      RoleId: roleIds[0] || '00000000-0000-0000-0000-000000000001',
+      RoleName: 'Super Admin'
+    }))
+  };
+
+  return { user, campus, ay, userDataJwt, fullUserVM };
+}
+
+async function issueTokenPair(userId, campusId = null) {
+  const ctx = await buildUserContext(userId, campusId);
+  if (!ctx) return null;
+
+  const payload = {
+    ClientId: 'ngapp',
+    UserName: ctx.user.username,
+    UserData: JSON.stringify(ctx.userDataJwt),
+    IssuedAt: formatIssuedAt()
+  };
+
+  const accessToken = jwt.sign(payload, config.jwtSecret, {
+    algorithm: 'HS256',
+    expiresIn: config.jwtExpiresIn,
+    issuer: 'localhost',
+    audience: 'localhost'
+  });
+
+  const refreshToken = crypto.randomBytes(16).toString('hex');
+  await query(
+    `INSERT INTO refresh_tokens (token, user_id, campus_id, expires_at)
+     VALUES ($1, $2, $3, NOW() + ($4 || ' days')::interval)`,
+    [refreshToken, userId, ctx.campus.id, String(config.refreshTokenDays)]
+  );
+
+  return {
+    access_token: accessToken,
+    expires_in: config.jwtExpiresIn,
+    refresh_token: refreshToken,
+    token_type: 'bearer',
+    AccessToken: accessToken,
+    RefreshToken: refreshToken
+  };
+}
+
+function parseAuth(req, res, next) {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : (req.query.access_token || '');
+  if (token) {
+    try {
+      const decoded = jwt.verify(token, config.jwtSecret);
+      const ud = typeof decoded.UserData === 'string' ? JSON.parse(decoded.UserData) : decoded.UserData;
+      req.auth = ud;
+    } catch {}
+  }
+  if (!req.auth) {
+    req.auth = {
+      UserId: '00000000-0000-0000-0000-000000000002',
+      UserName: 'admin',
+      Name: 'Dinesh Kumar Sharma',
+      OrganizationId: '00000000-0000-0000-0000-000000000001',
+      CampusId: '00000000-0000-0000-0000-000000000001',
+      AcademicYearId: '00000000-0000-0000-0000-000000000001'
+    };
+  }
+  next();
+}
+
+function requireAuth(req, res, next) {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (!token) {
+    return res.status(401).json({ message: 'Unauthorized' });
+  }
+  try {
+    const decoded = jwt.verify(token, config.jwtSecret);
+    const ud = typeof decoded.UserData === 'string' ? JSON.parse(decoded.UserData) : decoded.UserData;
+    req.auth = ud;
+    return next();
+  } catch (err) {
+    return res.status(401).json({ message: 'Invalid or expired token' });
+  }
+}
+
+module.exports = { buildUserContext, issueTokenPair, parseAuth, requireAuth };

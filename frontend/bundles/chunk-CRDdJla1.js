@@ -1,0 +1,1 @@
+import{ci as to}from"./chunk-D_JcwMfw.js";var i=class t{stateData=null;setData(e){this.stateData=e}getData(){return this.stateData}clear(){this.stateData=null}static ɵfac=function(n){return new(n||t)};static ɵprov=to({token:t,factory:t.ɵfac})};export{i as t};

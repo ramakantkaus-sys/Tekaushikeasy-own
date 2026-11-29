@@ -1,0 +1,1 @@
+import"./chunk-DbptWKdF.js";var e=[{path:``,redirectTo:`notes`,pathMatch:`full`},{path:`notes`,loadChildren:()=>import(`./chunk-B-9y6Spu.js`).then(t=>t.routes)},{path:`leaves`,loadChildren:()=>import(`./chunk-D1zU02EG.js`).then(t=>t.routes)},{path:`attendance`,loadChildren:()=>import(`./chunk-DqV0V2Y-.js`).then(t=>t.routes)}];export{e as routes};

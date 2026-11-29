@@ -1,0 +1,1711 @@
+{
+  "x-generator": "NSwag v14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))",
+  "openapi": "3.0.0",
+  "info": {
+    "title": "Platform API",
+    "version": "v1"
+  },
+  "servers": [
+    {
+      "url": "https://demo.classegy.com"
+    }
+  ],
+  "paths": {
+    "/api/v1/platform/auth/login": {
+      "post": {
+        "tags": [
+          "PlatformAuth"
+        ],
+        "operationId": "Login",
+        "requestBody": {
+          "x-name": "request",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformLoginRequestVM"
+              }
+            }
+          },
+          "required": true,
+          "x-position": 1
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformLoginResponseVM"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/auth/me": {
+      "get": {
+        "tags": [
+          "PlatformAuth"
+        ],
+        "operationId": "GetProfile",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformLoginResponseVM"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/auth/logout": {
+      "post": {
+        "tags": [
+          "PlatformAuth"
+        ],
+        "operationId": "Logout",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/clients": {
+      "get": {
+        "tags": [
+          "PlatformClients"
+        ],
+        "operationId": "GetClients",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "nullable": true
+            },
+            "x-position": 1
+          },
+          {
+            "name": "isActive",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "nullable": true
+            },
+            "x-position": 2
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformClientListItemVM"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "PlatformClients"
+        ],
+        "operationId": "CreateClient",
+        "requestBody": {
+          "x-name": "model",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformClientSaveVM"
+              }
+            }
+          },
+          "required": true,
+          "x-position": 1
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformClientListItemVM"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/clients/teams": {
+      "get": {
+        "tags": [
+          "PlatformClients"
+        ],
+        "operationId": "GetTeams",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformTeamListItemVM"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/clients/{id}": {
+      "get": {
+        "tags": [
+          "PlatformClients"
+        ],
+        "operationId": "GetClientById",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "guid"
+            },
+            "x-position": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformClientListItemVM"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "PlatformClients"
+        ],
+        "operationId": "UpdateClient",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "guid"
+            },
+            "x-position": 1
+          }
+        ],
+        "requestBody": {
+          "x-name": "model",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformClientSaveVM"
+              }
+            }
+          },
+          "required": true,
+          "x-position": 2
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/clients/test-db-connection": {
+      "post": {
+        "tags": [
+          "PlatformClients"
+        ],
+        "operationId": "TestDatabaseConnection",
+        "requestBody": {
+          "x-name": "model",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformTestDbConnectionRequestVM"
+              }
+            }
+          },
+          "required": true,
+          "x-position": 1
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformTestDbConnectionResponseVM"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/clients/{id}/campuses": {
+      "get": {
+        "tags": [
+          "PlatformClients"
+        ],
+        "operationId": "GetClientCampuses",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "guid"
+            },
+            "x-position": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformCampusListItemVM"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "PlatformClients"
+        ],
+        "operationId": "AddClientCampus",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "guid"
+            },
+            "x-position": 1
+          }
+        ],
+        "requestBody": {
+          "x-name": "model",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformCampusSaveVM"
+              }
+            }
+          },
+          "required": true,
+          "x-position": 2
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformCampusListItemVM"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/clients/{id}/campuses/{campusId}": {
+      "put": {
+        "tags": [
+          "PlatformClients"
+        ],
+        "operationId": "UpdateClientCampus",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "guid"
+            },
+            "x-position": 1
+          },
+          {
+            "name": "campusId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "guid"
+            },
+            "x-position": 2
+          }
+        ],
+        "requestBody": {
+          "x-name": "model",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformCampusSaveVM"
+              }
+            }
+          },
+          "required": true,
+          "x-position": 3
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "PlatformClients"
+        ],
+        "operationId": "DeleteClientCampus",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "guid"
+            },
+            "x-position": 1
+          },
+          {
+            "name": "campusId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "guid"
+            },
+            "x-position": 2
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/credits": {
+      "get": {
+        "tags": [
+          "PlatformCredits"
+        ],
+        "operationId": "GetCredits",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformCreditListItemVM"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/credits/recharge": {
+      "post": {
+        "tags": [
+          "PlatformCredits"
+        ],
+        "operationId": "Recharge",
+        "requestBody": {
+          "x-name": "model",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformCreditRechargeVM"
+              }
+            }
+          },
+          "required": true,
+          "x-position": 1
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/dashboard/stats": {
+      "get": {
+        "tags": [
+          "PlatformDashboard"
+        ],
+        "operationId": "GetStats",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformDashboardStatsVM"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/leads": {
+      "get": {
+        "tags": [
+          "PlatformLeads"
+        ],
+        "operationId": "GetLeads",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "nullable": true
+            },
+            "x-position": 1
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "nullable": true
+            },
+            "x-position": 2
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformLeadListItemVM"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "PlatformLeads"
+        ],
+        "operationId": "CreateLead",
+        "requestBody": {
+          "x-name": "model",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformLeadSaveVM"
+              }
+            }
+          },
+          "required": true,
+          "x-position": 1
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformLeadListItemVM"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/leads/{id}/status": {
+      "put": {
+        "tags": [
+          "PlatformLeads"
+        ],
+        "operationId": "UpdateStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "guid"
+            },
+            "x-position": 1
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "x-position": 2
+          },
+          {
+            "name": "sentiment",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "nullable": true
+            },
+            "x-position": 3
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/licenses": {
+      "get": {
+        "tags": [
+          "PlatformLicenses"
+        ],
+        "operationId": "GetLicenses",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformLicenseListItemVM"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "PlatformLicenses"
+        ],
+        "operationId": "CreateLicense",
+        "requestBody": {
+          "x-name": "model",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformLicenseSaveVM"
+              }
+            }
+          },
+          "required": true,
+          "x-position": 1
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformLicenseListItemVM"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/licenses/{id}/terminate": {
+      "delete": {
+        "tags": [
+          "PlatformLicenses"
+        ],
+        "operationId": "TerminateLicense",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "guid"
+            },
+            "x-position": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/ping": {
+      "get": {
+        "tags": [
+          "PlatformPing"
+        ],
+        "operationId": "GetStatus",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/tickets": {
+      "get": {
+        "tags": [
+          "PlatformTickets"
+        ],
+        "operationId": "GetTickets",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "nullable": true
+            },
+            "x-position": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformTicketListItemVM"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/tickets/{id}/status": {
+      "put": {
+        "tags": [
+          "PlatformTickets"
+        ],
+        "operationId": "UpdateStatus2",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "guid"
+            },
+            "x-position": 1
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "x-position": 2
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "PlatformLoginResponseVM": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "Token": {
+            "type": "string"
+          },
+          "FullName": {
+            "type": "string"
+          },
+          "Email": {
+            "type": "string"
+          },
+          "Role": {
+            "type": "string"
+          },
+          "ExpiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PlatformLoginRequestVM": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "EmailOrUsername",
+          "Password"
+        ],
+        "properties": {
+          "EmailOrUsername": {
+            "type": "string",
+            "minLength": 1
+          },
+          "Password": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "PlatformClientListItemVM": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "Id": {
+            "type": "string",
+            "format": "guid"
+          },
+          "Name": {
+            "type": "string"
+          },
+          "Code": {
+            "type": "string"
+          },
+          "FounderName": {
+            "type": "string",
+            "nullable": true
+          },
+          "Email": {
+            "type": "string"
+          },
+          "EmailAlternative": {
+            "type": "string",
+            "nullable": true
+          },
+          "Phone": {
+            "type": "string"
+          },
+          "PhoneAlternative": {
+            "type": "string",
+            "nullable": true
+          },
+          "OfficeAddress": {
+            "type": "string",
+            "nullable": true
+          },
+          "Url": {
+            "type": "string",
+            "nullable": true
+          },
+          "Logo": {
+            "type": "string",
+            "nullable": true
+          },
+          "Database": {
+            "type": "string"
+          },
+          "IsInternalDb": {
+            "type": "boolean"
+          },
+          "StorageConnection": {
+            "nullable": true,
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StorageConnection"
+              }
+            ]
+          },
+          "DatabaseConnection": {
+            "nullable": true,
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DatabaseConnection"
+              }
+            ]
+          },
+          "AuthSaltKey": {
+            "type": "string"
+          },
+          "AssignedTeamId": {
+            "type": "string",
+            "format": "guid",
+            "nullable": true
+          },
+          "AssignedTeamName": {
+            "type": "string",
+            "nullable": true
+          },
+          "CampusCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "IsActive": {
+            "type": "boolean"
+          },
+          "Hosts": {
+            "type": "string",
+            "nullable": true
+          },
+          "DeploymentType": {
+            "type": "string",
+            "nullable": true
+          },
+          "ActiveLicenseStatus": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "StorageConnection": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "Provider": {
+            "$ref": "#/components/schemas/StorageProviders"
+          },
+          "ConnectionString": {
+            "type": "string",
+            "nullable": true
+          },
+          "AccessKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "SecretKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "BucketName": {
+            "type": "string",
+            "nullable": true
+          },
+          "Region": {
+            "type": "string",
+            "nullable": true
+          },
+          "Endpoint": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "StorageProviders": {
+        "type": "string",
+        "description": "",
+        "x-enumNames": [
+          "Azure",
+          "S3",
+          "Utho"
+        ],
+        "enum": [
+          "Azure",
+          "S3",
+          "Utho"
+        ]
+      },
+      "DatabaseConnection": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "Host": {
+            "type": "string"
+          },
+          "Port": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "DatabaseName": {
+            "type": "string"
+          },
+          "SchemaName": {
+            "type": "string"
+          },
+          "Username": {
+            "type": "string"
+          },
+          "Password": {
+            "type": "string"
+          },
+          "SslMode": {
+            "type": "string"
+          }
+        }
+      },
+      "PlatformTeamListItemVM": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "Id": {
+            "type": "string",
+            "format": "guid"
+          },
+          "Name": {
+            "type": "string"
+          }
+        }
+      },
+      "PlatformClientSaveVM": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "Name",
+          "Code",
+          "Email",
+          "Phone"
+        ],
+        "properties": {
+          "Name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "Code": {
+            "type": "string",
+            "maxLength": 10,
+            "minLength": 0
+          },
+          "FounderName": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0,
+            "nullable": true
+          },
+          "Email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 150,
+            "minLength": 0
+          },
+          "EmailAlternative": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 150,
+            "minLength": 0,
+            "nullable": true
+          },
+          "Phone": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 0
+          },
+          "PhoneAlternative": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 0,
+            "nullable": true
+          },
+          "OfficeAddress": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 0,
+            "nullable": true
+          },
+          "Url": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0,
+            "nullable": true
+          },
+          "Logo": {
+            "type": "string",
+            "nullable": true
+          },
+          "Hosts": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 0,
+            "nullable": true
+          },
+          "Database": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0,
+            "nullable": true
+          },
+          "IsInternalDb": {
+            "type": "boolean"
+          },
+          "DeploymentType": {
+            "type": "string",
+            "maxLength": 25,
+            "minLength": 0
+          },
+          "IsActive": {
+            "type": "boolean"
+          },
+          "StorageConnection": {
+            "nullable": true,
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StorageConnection"
+              }
+            ]
+          },
+          "DatabaseConnection": {
+            "nullable": true,
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DatabaseConnection"
+              }
+            ]
+          },
+          "AuthSaltKey": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 0,
+            "nullable": true
+          },
+          "AssignedTeamId": {
+            "type": "string",
+            "format": "guid",
+            "nullable": true
+          },
+          "InitialCampusName": {
+            "type": "string",
+            "nullable": true
+          },
+          "InitialCampusCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "InitialCampusTimeZone": {
+            "type": "string",
+            "nullable": true
+          },
+          "InitialCampusType": {
+            "$ref": "#/components/schemas/CampusType"
+          },
+          "InitialCampusEnabledModules": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "CampusType": {
+        "type": "string",
+        "description": "",
+        "x-enumNames": [
+          "School",
+          "College",
+          "University"
+        ],
+        "enum": [
+          "School",
+          "College",
+          "University"
+        ]
+      },
+      "PlatformTestDbConnectionResponseVM": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "Success": {
+            "type": "boolean"
+          },
+          "Message": {
+            "type": "string"
+          },
+          "ServerVersion": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "PlatformTestDbConnectionRequestVM": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "Host",
+          "DatabaseName",
+          "Username",
+          "Password"
+        ],
+        "properties": {
+          "Host": {
+            "type": "string",
+            "minLength": 1
+          },
+          "Port": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "DatabaseName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "SchemaName": {
+            "type": "string"
+          },
+          "Username": {
+            "type": "string",
+            "minLength": 1
+          },
+          "Password": {
+            "type": "string",
+            "minLength": 1
+          },
+          "SslMode": {
+            "type": "string"
+          }
+        }
+      },
+      "PlatformCampusListItemVM": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "Id": {
+            "type": "string",
+            "format": "guid"
+          },
+          "OrganizationId": {
+            "type": "string",
+            "format": "guid"
+          },
+          "OrganizationName": {
+            "type": "string"
+          },
+          "Name": {
+            "type": "string"
+          },
+          "Code": {
+            "type": "string"
+          },
+          "CampusType": {
+            "$ref": "#/components/schemas/CampusType"
+          },
+          "Email": {
+            "type": "string",
+            "nullable": true
+          },
+          "Phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "AppUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "Website": {
+            "type": "string",
+            "nullable": true
+          },
+          "TimeZone": {
+            "type": "string",
+            "nullable": true
+          },
+          "IsMainCampus": {
+            "type": "boolean"
+          },
+          "IsConfigured": {
+            "type": "boolean"
+          },
+          "EnabledModules": {
+            "type": "string"
+          }
+        }
+      },
+      "PlatformCampusSaveVM": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "Name",
+          "Code"
+        ],
+        "properties": {
+          "Name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "Code": {
+            "type": "string",
+            "maxLength": 25,
+            "minLength": 0
+          },
+          "TimeZone": {
+            "type": "string",
+            "nullable": true
+          },
+          "CampusType": {
+            "$ref": "#/components/schemas/CampusType"
+          },
+          "Email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 150,
+            "minLength": 0,
+            "nullable": true
+          },
+          "Phone": {
+            "type": "string",
+            "maxLength": 25,
+            "minLength": 0,
+            "nullable": true
+          },
+          "AppUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "Website": {
+            "type": "string",
+            "nullable": true
+          },
+          "EnabledModules": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "PlatformCreditListItemVM": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "Id": {
+            "type": "string",
+            "format": "guid"
+          },
+          "CampusId": {
+            "type": "string",
+            "format": "guid"
+          },
+          "CampusName": {
+            "type": "string"
+          },
+          "OrganizationName": {
+            "type": "string"
+          },
+          "SmsBalance": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "WhatsAppBalance": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "EmailBalance": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PlatformCreditRechargeVM": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "CampusId",
+          "CreditType"
+        ],
+        "properties": {
+          "CampusId": {
+            "type": "string",
+            "format": "guid",
+            "minLength": 1
+          },
+          "CreditType": {
+            "type": "string",
+            "minLength": 1
+          },
+          "CreditsToAdd": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PlatformDashboardStatsVM": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "TotalClients": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "TotalCampuses": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ActiveLicenses": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ExpiringLicensesCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "OpenTicketsCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ActiveLeadsCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "TotalSmsCredits": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "TotalWhatsAppCredits": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PlatformLeadListItemVM": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "Id": {
+            "type": "string",
+            "format": "guid"
+          },
+          "SchoolName": {
+            "type": "string"
+          },
+          "ContactPerson": {
+            "type": "string"
+          },
+          "Email": {
+            "type": "string",
+            "nullable": true
+          },
+          "Phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "City": {
+            "type": "string",
+            "nullable": true
+          },
+          "State": {
+            "type": "string",
+            "nullable": true
+          },
+          "Status": {
+            "type": "string"
+          },
+          "Sentiment": {
+            "type": "string"
+          },
+          "EstimatedStudentCount": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "CreatedDate": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PlatformLeadSaveVM": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "SchoolName",
+          "FirstName"
+        ],
+        "properties": {
+          "SchoolName": {
+            "type": "string",
+            "maxLength": 150,
+            "minLength": 0
+          },
+          "FirstName": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "LastName": {
+            "type": "string",
+            "nullable": true
+          },
+          "Email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 150,
+            "minLength": 0,
+            "nullable": true
+          },
+          "Phone": {
+            "type": "string",
+            "maxLength": 25,
+            "minLength": 0,
+            "nullable": true
+          },
+          "City": {
+            "type": "string",
+            "nullable": true
+          },
+          "StateId": {
+            "type": "string",
+            "format": "guid",
+            "nullable": true
+          },
+          "CountryId": {
+            "type": "string",
+            "format": "guid",
+            "nullable": true
+          },
+          "Status": {
+            "type": "string"
+          },
+          "Sentiment": {
+            "type": "string"
+          },
+          "EstimatedStudentCount": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "Remarks": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "PlatformLicenseListItemVM": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "Id": {
+            "type": "string",
+            "format": "guid"
+          },
+          "OrganizationId": {
+            "type": "string",
+            "format": "guid"
+          },
+          "OrganizationName": {
+            "type": "string"
+          },
+          "LicenseKey": {
+            "type": "string"
+          },
+          "StartDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "EndDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "MaxStudents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "MaxCampuses": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "IsTerminated": {
+            "type": "boolean"
+          },
+          "IsActive": {
+            "type": "boolean"
+          },
+          "Features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PlatformLicenseSaveVM": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "OrganizationId"
+        ],
+        "properties": {
+          "OrganizationId": {
+            "type": "string",
+            "format": "guid",
+            "minLength": 1
+          },
+          "StartDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "EndDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "MaxStudents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "MaxCampuses": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "PricingModel": {
+            "type": "string"
+          },
+          "Features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PlatformTicketListItemVM": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "Id": {
+            "type": "string",
+            "format": "guid"
+          },
+          "Subject": {
+            "type": "string"
+          },
+          "CampusName": {
+            "type": "string"
+          },
+          "Priority": {
+            "type": "string"
+          },
+          "Status": {
+            "type": "string"
+          },
+          "CreatedOn": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ModifiedOn": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    }
+  }
+}

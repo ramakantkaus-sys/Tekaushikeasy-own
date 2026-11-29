@@ -1,0 +1,1 @@
+var s=(u,e,o=`asc`)=>{if(!u)return[];let r=(t,i)=>`${e(t)}`.localeCompare(e(i)),n=(t,i)=>`${e(i)}`.localeCompare(e(t));return u.slice().sort(o===`desc`?n:r)};var c=(u,e)=>{let o=u.reduce((r,n)=>{let t=e?e(n):n;return r[t]||(r[t]=n),r},{});return Object.values(o)};export{s as n,c as t};

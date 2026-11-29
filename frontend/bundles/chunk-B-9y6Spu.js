@@ -1,0 +1,1 @@
+import"./chunk-DbptWKdF.js";import"./chunk-D_JcwMfw.js";import"./chunk-DRibpfwI.js";import{i as Pt}from"./chunk-BA66SV_6.js";import{t as _}from"./chunk-DYsBDlhq.js";var a=[{path:``,data:{title:`My Notes`,acl:_.ESS.Notes.ACLs},providers:[Pt({scope:`ess/notes`,alias:`ess_notes`})],loadComponent:()=>import(`./chunk-BFTNjTDU.js`).then(e=>e.UserNotesComponent)}];export{a as routes};

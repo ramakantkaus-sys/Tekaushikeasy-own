@@ -1,0 +1,14 @@
+node_modules/
+.env
+*.env
+backend/.env
+backend/config/firebase-service-account.json
+*firebase-adminsdk*.json
+*.pem
+*.key
+*.tmp
+.pw*
+backend/uploads/
+database/pgdata/
+database/*.log
+*.log

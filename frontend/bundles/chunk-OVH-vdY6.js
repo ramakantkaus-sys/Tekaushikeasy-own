@@ -1,0 +1,1 @@
+import"./chunk-DbptWKdF.js";import"./chunk-D_JcwMfw.js";import"./chunk-DRibpfwI.js";import{i as Pt}from"./chunk-BA66SV_6.js";import{t as _}from"./chunk-DYsBDlhq.js";var d=[{path:``,data:{title:`Operational Dashboard`,acl:_.Dashboard.ACLs},loadComponent:()=>import(`./chunk-CNufgtlL.js`),providers:[Pt({scope:`dashboard/dashboard1`,alias:`dashboard1`})]}];export{d as default};

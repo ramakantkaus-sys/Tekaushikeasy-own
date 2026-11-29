@@ -1,0 +1,1 @@
+import"./chunk-DbptWKdF.js";import{t as _}from"./chunk-DYsBDlhq.js";var o=[{path:``,data:{title:`Automated Event Triggers`,acl:_.SystemSettings.Communication.Triggers.ACLs},loadComponent:()=>import(`./chunk-hr02JISq.js`).then(e=>e.EventTriggers)}];export{o as routes};
