@@ -11,10 +11,17 @@ import {
 export class ApiService {
   private readonly http = inject(HttpClient);
 
+  // Generic Resource CRUD backed by PostgreSQL extendedErpRoutes & swaggerUniversalRouter
+  listResource<T = any>(path: string): Observable<T[]> { return this.http.get<T[]>(path); }
+  createResource<T = any>(path: string, payload: any): Observable<T> { return this.http.post<T>(path, payload); }
+  updateResource<T = any>(path: string, id: string, payload: any): Observable<T> { return this.http.put<T>(`${path}/${id}`, payload); }
+  deleteResource(path: string, id: string): Observable<any> { return this.http.delete(`${path}/${id}`); }
+
   // Health & Campus Info
   getHealth(): Observable<any> { return this.http.get('/health'); }
   getCampusInfo(): Observable<any> { return this.http.get('/api/v1/utility/campus-info'); }
   getAcademicYears(): Observable<any[]> { return this.http.get<any[]>('/api/v1/academic-year'); }
+  listRoles(): Observable<any[]> { return this.http.get<any[]>('/api/v1/role'); }
 
   // Dashboard Stats
   getDashboardStats(): Observable<DashboardStats> { return this.http.get<DashboardStats>('/api/v1/dashboard-stats'); }
@@ -30,12 +37,19 @@ export class ApiService {
   getMyNotifications(): Observable<{ Items: any[]; TotalRecords: number }> {
     return this.http.get<any>('/api/v1/notifications/app/my-notifications');
   }
-  getVisitorApprovals(): Observable<any[]> { return this.http.get<any[]>('/api/v1/visitors/my-approvals'); }
 
-  // CRM Admissions
+  // CRM Admissions + Stages, Agents, Configs, Webhooks
   getCrmStages(): Observable<AdmissionStage[]> { return this.http.get<AdmissionStage[]>('/api/v1/crm-admission-stage'); }
+  createCrmStage(payload: any): Observable<any> { return this.http.post('/api/v1/crm-admission-stage', payload); }
+  deleteCrmStage(id: string): Observable<any> { return this.http.delete(`/api/v1/crm-admission-stage/${id}`); }
+  getCrmConfigs(): Observable<any[]> { return this.http.post<any[]>('/api/v1/crm-config/search', {}); }
+  createCrmConfig(payload: any): Observable<any> { return this.http.post('/api/v1/crm-config', payload); }
+  deleteCrmConfig(id: string): Observable<any> { return this.http.delete(`/api/v1/crm-config/${id}`); }
+  getEnquiryAgents(): Observable<any[]> { return this.http.get<any[]>('/api/v1/enquiry-agents'); }
+  createEnquiryAgent(payload: any): Observable<any> { return this.http.post('/api/v1/enquiry-agents', payload); }
+  deleteEnquiryAgent(id: string): Observable<any> { return this.http.delete(`/api/v1/enquiry-agents/${id}`); }
+  getCrmWebhook(): Observable<any> { return this.http.get('/api/v1/crm-webhook'); }
   getCrmDashboard(): Observable<CrmDashboardData> { return this.http.get<CrmDashboardData>('/api/v1/enquiry/dashboard-data'); }
-  getCrmStats(): Observable<any> { return this.http.get('/api/v1/enquiry/stats'); }
   searchEnquiries(SearchText = ''): Observable<EnquiryItem[]> {
     return this.http.post<EnquiryItem[]>('/api/v1/enquiry/search', { SearchText });
   }
@@ -49,13 +63,9 @@ export class ApiService {
   addEnquiryNote(enquiryId: string, Note: string): Observable<any> {
     return this.http.post(`/api/v1/enquiry/${enquiryId}/quick-note`, { Note });
   }
-  addFollowUp(payload: { EnquiryId: string; Channel: string; Remarks: string; NextFollowUpDate?: string }): Observable<any> {
-    return this.http.post('/api/v1/enquiry/followup', payload);
-  }
   generateOffer(enquiryId: string, payload: { OfferSeatLockAmount: number; OfferScholarshipPercent: number; Remarks: string }): Observable<any> {
     return this.http.post(`/api/v1/enquiry/${enquiryId}/generate-offer`, payload);
   }
-  emailOffer(enquiryId: string): Observable<any> { return this.http.post(`/api/v1/enquiry/${enquiryId}/email-offer`, {}); }
   requestEnquiryPayment(payload: { EnquiryId: string; Amount: number; Category: string; Channel?: string; SendViaGateway?: boolean }): Observable<any> {
     return this.http.post('/api/v1/enquiry/request-payment', payload);
   }
@@ -64,7 +74,7 @@ export class ApiService {
   }
   deleteEnquiry(enquiryId: string): Observable<any> { return this.http.delete(`/api/v1/enquiry/${enquiryId}`); }
 
-  // Students & Attendance
+  // Students, Attendance & Promotion
   searchStudents(FreeText = ''): Observable<{ Items: StudentItem[]; TotalRecords: number }> {
     return this.http.post<any>('/api/v1/student/search', { FreeText });
   }
@@ -73,6 +83,9 @@ export class ApiService {
   }
   markStudentAttendance(Date: string, Records: { StudentId: string; BatchId?: string; Status: string }[]): Observable<any> {
     return this.http.post('/api/v1/attendance/student/daily-attendance', { Date, Records });
+  }
+  promoteStudents(payload: { StudentIds: string[]; TargetCourseId?: string; TargetBatchId?: string }): Observable<any> {
+    return this.http.post('/api/v1/batch-student/promote', payload);
   }
 
   // Courses, Batches, Subjects, LMS & Assessments
@@ -90,10 +103,9 @@ export class ApiService {
   }
   listAssessments(): Observable<any[]> { return this.http.get<any[]>('/api/v1/online-assessment'); }
 
-  // Finance, Payments & Ledgers
+  // Finance, Payments, Ledgers & Vouchers
   listFeeCategories(): Observable<any[]> { return this.http.get<any[]>('/api/v1/fee-category'); }
   getPaymentHistory(): Observable<PaymentHistoryItem[]> { return this.http.post<PaymentHistoryItem[]>('/api/v1/fee/payment-history', {}); }
-  getActivePaymentProviders(): Observable<any[]> { return this.http.get<any[]>('/api/v1/payment-gateway-config/providers'); }
   initiateOnlinePayment(payload: { Amount: number; StudentEnrollmentId?: string }): Observable<any> {
     return this.http.post('/api/v1/online-payment/initiate', payload);
   }
@@ -104,6 +116,16 @@ export class ApiService {
   getReceiptHtml(paymentId: string): Observable<string> {
     return this.http.get(`/default/receipt/${paymentId}`, { responseType: 'text' });
   }
+  getPrintableTemplateHtml(template: string): Observable<string> {
+    return this.http.get(`/default/${template}`, { responseType: 'text' });
+  }
+
+  // Front Office Visitors
+  searchVisitors(): Observable<any[]> { return this.http.post<any[]>('/api/v1/visitors/search', {}); }
+  checkInVisitor(payload: { VisitorName: string; Mobile: string; Purpose: string }): Observable<any> {
+    return this.http.post('/api/v1/visitors/check-in', payload);
+  }
+  checkOutVisitor(id: string): Observable<any> { return this.http.post(`/api/v1/visitors/check-out/${id}`, {}); }
 
   // HR / Employees
   searchEmployees(): Observable<EmployeeItem[]> { return this.http.post<EmployeeItem[]>('/api/v1/employee/search', {}); }
@@ -111,12 +133,10 @@ export class ApiService {
   listDesignations(): Observable<any[]> { return this.http.get<any[]>('/api/v1/designation'); }
 
   // Chategy, WhatsApp, Email & SMS
-  getChategyContacts(): Observable<any[]> { return this.http.get<any[]>('/api/v1/chategy/contacts'); }
   getChategyConversations(): Observable<any[]> { return this.http.get<any[]>('/api/v1/chategy/conversations'); }
   createChategyConversation(Title: string): Observable<any> { return this.http.post('/api/v1/chategy/conversations', { Title, IsGroup: true }); }
   getChategyMessages(id: string): Observable<any[]> { return this.http.get<any[]>(`/api/v1/chategy/conversations/${id}/messages`); }
   sendChategyMessage(id: string, Body: string): Observable<any> { return this.http.post(`/api/v1/chategy/conversations/${id}/messages`, { Body }); }
-  getWhatsappSessions(): Observable<any[]> { return this.http.get<any[]>('/api/v1/notifications/whatsapp/chats/sessions'); }
   getWhatsappTemplates(): Observable<any[]> { return this.http.get<any[]>('/api/v1/notification/template/whatsapp'); }
   syncWhatsappTemplates(): Observable<any> { return this.http.post('/api/v1/notification/template/whatsapp/sync', {}); }
   sendWhatsapp(To: string, Message: string): Observable<any> { return this.http.post('/api/v1/notifications/whatsapp/send', { To, Message }); }
@@ -128,7 +148,6 @@ export class ApiService {
   pushFleetTelemetry(TripId: string, Lat: number, Lng: number): Observable<any> {
     return this.http.post('/api/v1/transport-trip/telemetry', { TripId, Lat, Lng });
   }
-  getFleetFirebaseToken(): Observable<any> { return this.http.get('/api/v1/transport-trip/firebase-fleet-token'); }
 
   // AI Copilot
   aiChat(Message: string): Observable<{ Reply: string }> { return this.http.post<any>('/api/v1/ai/chat/chat', { Message }); }
@@ -140,7 +159,6 @@ export class ApiService {
   }
 
   // Admin Logs, Settings & Devices
-  getLogFiles(): Observable<{ Files: any[] }> { return this.http.get<any>('/admin/logs/api/files'); }
   getLogEntries(): Observable<{ Items: AdminLogEntry[]; TotalRecords: number }> { return this.http.get<any>('/admin/logs/api/entries'); }
   syncLogsToR2(): Observable<{ success: boolean; key: string; stored: string; count: number }> {
     return this.http.post<any>('/admin/logs/api/sync-cloud', {});
@@ -148,9 +166,5 @@ export class ApiService {
   downloadLogsCsv(): Observable<Blob> { return this.http.get('/admin/logs/api/download', { responseType: 'blob' }); }
   getSettingGroups(): Observable<string[]> { return this.http.get<string[]>('/api/v1/setting/groups'); }
   getSettingsByGroup(name: string): Observable<any[]> { return this.http.get<any[]>(`/api/v1/setting/get-settings/${name}`); }
-  saveSettings(SettingName: string, Data: Record<string, any>): Observable<any> {
-    return this.http.post('/api/v1/setting/save-setting', { SettingName, Data });
-  }
   getMyDevices(): Observable<any[]> { return this.http.get<any[]>('/api/v1/system-user-device/my-devices'); }
-  testEmail(To: string): Observable<any> { return this.http.post('/api/v1/server/test-email', { To }); }
 }

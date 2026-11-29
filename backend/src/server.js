@@ -13,6 +13,7 @@ const coreUtilityRoutes = require('./routes/coreUtilityRoutes');
 const crmRoutes = require('./routes/crmRoutes');
 const academicFinanceRoutes = require('./routes/academicFinanceRoutes');
 const opsCommsRoutes = require('./routes/opsCommsRoutes');
+const extendedErpRoutes = require('./routes/extendedErpRoutes');
 const buildSwaggerUniversalRouter = require('./routes/swaggerUniversalRouter');
 
 const FRONTEND_DIR = path.resolve(__dirname, '../../frontend');
@@ -68,6 +69,7 @@ async function start() {
   app.use(crmRoutes);
   app.use(academicFinanceRoutes);
   app.use(opsCommsRoutes);
+  app.use(extendedErpRoutes);
 
   // Swagger-Driven PostgreSQL Universal Fallback for all 2,333 OpenAPI endpoints
   app.use(buildSwaggerUniversalRouter());
