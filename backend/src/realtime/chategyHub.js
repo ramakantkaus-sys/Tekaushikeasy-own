@@ -1,11 +1,11 @@
 const crypto = require('crypto');
 const url = require('url');
 const { WebSocketServer } = require('ws');
-const jwt = require('jsonwebtoken');
-const config = require('../config/env');
+const { verifyJwtToken } = require('../middleware/auth');
 
 const SEP = '\x1e';
 const activeClients = new Map(); // ws -> { userId, connectionId }
+const qrSessionSubscribers = new Map(); // sessionId -> Set<ws>
 
 function sendSignalR(ws, payloadObj) {
   if (ws.readyState === 1) {
@@ -34,8 +34,16 @@ function broadcastEvent(target, args) {
   }
 }
 
+function emitQrEvent(sessionId, target, payload) {
+  const set = qrSessionSubscribers.get(sessionId);
+  if (!set) return;
+  for (const ws of set) {
+    sendSignalR(ws, { type: 1, target, arguments: payload === undefined ? [] : [payload] });
+  }
+}
+
 function registerNegotiateRoute(app) {
-  app.post('/hubs/chategy/negotiate', (req, res) => {
+  app.post(['/hubs/chategy/negotiate', '/hubs/auth/negotiate'], (req, res) => {
     const connectionId = crypto.randomBytes(16).toString('base64url');
     const connectionToken = crypto.randomBytes(16).toString('base64url');
     res.json({
@@ -52,46 +60,56 @@ function registerNegotiateRoute(app) {
 }
 
 function attachSignalR(server) {
-  const wss = new WebSocketServer({ noServer: true });
+  const wssChategy = new WebSocketServer({ noServer: true });
+  const wssAuth = new WebSocketServer({ noServer: true });
 
-  server.on('upgrade', (request, socket, head) => {
+  server.on('upgrade', async (request, socket, head) => {
     const parsed = url.parse(request.url, true);
     if (parsed.pathname === '/hubs/chategy') {
-      wss.handleUpgrade(request, socket, head, (ws) => {
-        wss.emit('connection', ws, request, parsed.query);
-      });
-    } else {
-      socket.destroy();
+      try {
+        const authHdr = request.headers.authorization || '';
+        const token = parsed.query?.access_token || (authHdr.startsWith('Bearer ') ? authHdr.slice(7).trim() : '');
+        const verified = await verifyJwtToken(token);
+        if (!verified) {
+          socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+          socket.destroy();
+          return;
+        }
+        wssChategy.handleUpgrade(request, socket, head, (ws) => {
+          wssChategy.emit('connection', ws, request, parsed.query, verified.ud);
+        });
+      } catch {
+        socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+        socket.destroy();
+      }
+      return;
     }
+
+    if (parsed.pathname === '/hubs/auth') {
+      wssAuth.handleUpgrade(request, socket, head, (ws) => {
+        wssAuth.emit('connection', ws, request, parsed.query);
+      });
+      return;
+    }
+
+    socket.destroy();
   });
 
-  wss.on('connection', (ws, request, q = {}) => {
-    let userId = '00000000-0000-0000-0000-000000000002';
-    try {
-      const token = q.access_token || '';
-      if (token) {
-        const decoded = jwt.verify(token, config.jwtSecret);
-        const ud = typeof decoded.UserData === 'string' ? JSON.parse(decoded.UserData) : decoded.UserData;
-        if (ud?.UserId) userId = ud.UserId;
-      }
-    } catch {}
-
+  wssChategy.on('connection', (ws, request, q = {}, authUd) => {
+    const userId = authUd.UserId;
     activeClients.set(ws, { userId, connectionId: q.id || crypto.randomBytes(8).toString('hex') });
 
     ws.on('message', (raw) => {
-      const text = raw.toString('utf8');
-      const frames = text.split(SEP).filter(Boolean);
+      const frames = raw.toString('utf8').split(SEP).filter(Boolean);
       for (const frameStr of frames) {
         try {
           const msg = JSON.parse(frameStr);
           if (msg.protocol === 'json') {
-            // SignalR handshake response + initial OnlineUsersList
             ws.send(`{}${SEP}`);
             broadcastOnlineUsers();
           } else if (msg.type === 6) {
             sendSignalR(ws, { type: 6 });
           } else if (msg.type === 1 && msg.target) {
-            // Relay SignalR invocation (e.g. Typing, SendMessage)
             broadcastEvent(msg.target, msg.arguments || []);
           }
         } catch {}
@@ -103,6 +121,35 @@ function attachSignalR(server) {
       broadcastOnlineUsers();
     });
   });
+
+  wssAuth.on('connection', (ws) => {
+    let joinedSession = null;
+    ws.on('message', (raw) => {
+      const frames = raw.toString('utf8').split(SEP).filter(Boolean);
+      for (const frameStr of frames) {
+        try {
+          const msg = JSON.parse(frameStr);
+          if (msg.protocol === 'json') {
+            ws.send(`{}${SEP}`);
+          } else if (msg.type === 6) {
+            sendSignalR(ws, { type: 6 });
+          } else if (msg.type === 1 && msg.target === 'JoinQrSession' && msg.arguments?.[0]) {
+            joinedSession = String(msg.arguments[0]);
+            if (!qrSessionSubscribers.has(joinedSession)) qrSessionSubscribers.set(joinedSession, new Set());
+            qrSessionSubscribers.get(joinedSession).add(ws);
+            if (msg.invocationId) sendSignalR(ws, { type: 3, invocationId: msg.invocationId, result: null });
+          }
+        } catch {}
+      }
+    });
+
+    ws.on('close', () => {
+      if (joinedSession && qrSessionSubscribers.has(joinedSession)) {
+        qrSessionSubscribers.get(joinedSession).delete(ws);
+        if (qrSessionSubscribers.get(joinedSession).size === 0) qrSessionSubscribers.delete(joinedSession);
+      }
+    });
+  });
 }
 
-module.exports = { registerNegotiateRoute, attachSignalR, broadcastEvent };
+module.exports = { registerNegotiateRoute, attachSignalR, broadcastEvent, emitQrEvent };

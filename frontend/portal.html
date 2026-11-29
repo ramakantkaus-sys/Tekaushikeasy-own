@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Teckausigy — Institutional Command Center</title>
+  <base href="/app/" />
+  <link rel="icon" type="image/x-icon" href="favicon.ico" />
+  <link rel="stylesheet" href="vendor/remixicon/remixicon.css" />
+  <style>
+    @font-face { font-family: 'Inter'; font-style: normal; font-weight: 400 700; font-display: swap; src: url('vendor/fonts/font_567244088c.woff2') format('woff2'); }
+    @font-face { font-family: 'Public Sans'; font-style: normal; font-weight: 400 700; font-display: swap; src: url('vendor/fonts/font_e769ef355f.woff2') format('woff2'); }
+    @font-face { font-family: 'IBM Plex Sans'; font-style: normal; font-weight: 400 700; font-display: swap; src: url('vendor/fonts/font_a68a20012d.woff2') format('woff2'); }
+
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-low: #f1f5ff;
+      --surface-tint: #eef2ff;
+      --ink: #131b2e;
+      --ink-muted: #464555;
+      --outline: #64748b;
+      --border: #e2e8f0;
+      --indigo: #4f46e5;
+      --indigo-dark: #3525cd;
+      --violet: #7c3aed;
+      --emerald: #059669;
+      --emerald-bg: #ecfdf5;
+      --amber: #b45309;
+      --amber-bg: #fffbeb;
+      --cyan: #0891b2;
+      --cyan-bg: #ecfeff;
+      --rose: #dc2626;
+      --rose-bg: #fef2f2;
+      --grad: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.03);
+      --shadow-md: 0 10px 24px -8px rgba(79, 70, 229, 0.14);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; background: var(--bg); color: var(--ink); font-family: 'Inter', 'Public Sans', system-ui, sans-serif; font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+    a { color: inherit; text-decoration: none; }
+    button { font-family: inherit; cursor: pointer; border: 0; background: transparent; color: inherit; }
+
+    /* Top Fixed Header */
+    .topbar {
+      position: fixed; top: 0; left: 0; right: 0; height: 64px; z-index: 50;
+      background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border); padding: 0 24px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .brand-group { display: flex; align-items: center; gap: 14px; min-width: 0; }
+    .brand-logo { display: flex; align-items: center; gap: 10px; }
+    .brand-logo img { height: 32px; width: auto; object-fit: contain; }
+    .brand-badge { padding: 2px 8px; border-radius: 999px; background: #ede9fe; color: #5b21b6; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+    .cluster-pill { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; background: var(--surface-low); border: 1px solid var(--border); font-size: 11.5px; color: var(--ink-muted); font-family: 'IBM Plex Sans', monospace; white-space: nowrap; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2); }
+    .dot.warn { background: var(--amber); box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2); }
+
+    .role-tabs { display: flex; align-items: center; gap: 4px; background: var(--surface-low); padding: 4px; border-radius: 10px; border: 1px solid var(--border); }
+    .role-tab { padding: 5px 11px; border-radius: 7px; font-size: 11.5px; font-weight: 600; color: var(--ink-muted); transition: all 150ms ease; white-space: nowrap; }
+    .role-tab:hover { background: #e0e7ff; color: var(--ink); }
+    .role-tab.active { background: var(--grad); color: #fff; box-shadow: var(--shadow); }
+
+    .top-actions { display: flex; align-items: center; gap: 10px; }
+    .campus-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 9px; background: var(--surface); border: 1px solid var(--border); font-size: 12.5px; font-weight: 600; }
+    .user-chip { display: inline-flex; align-items: center; gap: 9px; padding: 4px 10px 4px 4px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); }
+    .user-chip img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; }
+    .btn-primary { display: inline-flex; align-items: center; gap: 7px; padding: 8px 15px; border-radius: 9px; background: var(--grad); color: #fff; font-size: 12.5px; font-weight: 600; box-shadow: var(--shadow); transition: opacity 150ms ease; }
+    .btn-primary:hover { opacity: 0.94; }
+    .btn-soft { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 9px; background: var(--surface); border: 1px solid var(--border); color: var(--ink); font-size: 12.5px; font-weight: 600; transition: background 150ms ease; }
+    .btn-soft:hover { background: var(--surface-low); }
+
+    /* Sidebar */
+    .sidebar {
+      position: fixed; top: 64px; left: 0; bottom: 0; width: 248px; z-index: 40;
+      background: #f8faff; border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; justify-content: space-between; overflow-y: auto; padding: 16px 12px;
+    }
+    .nav-section { margin-bottom: 18px; }
+    .nav-label { padding: 0 10px 6px; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--outline); }
+    .nav-item { display: flex; align-items: center; gap: 10px; padding: 8px 11px; border-radius: 9px; font-size: 13px; font-weight: 500; color: var(--ink-muted); margin-bottom: 2px; transition: all 140ms ease; }
+    .nav-item:hover { background: #e2e8ff; color: var(--ink); }
+    .nav-item.active { background: var(--indigo); color: #fff; font-weight: 600; box-shadow: var(--shadow); }
+    .nav-item i { font-size: 17px; }
+    .sidebar-foot { border-top: 1px solid var(--border); padding-top: 12px; display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--ink-muted); font-family: 'IBM Plex Sans', monospace; }
+
+    /* Main Canvas */
+    .shell-main { padding: 86px 28px 36px 276px; max-width: 1720px; margin: 0 auto; }
+
+    .hero-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px; margin-bottom: 18px; }
+    .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-muted); }
+    .page-title { font-size: 27px; font-weight: 700; letter-spacing: -0.025em; color: var(--ink); margin-top: 4px; }
+    .hero-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    /* Auth status banner (shown when not yet signed in) */
+    .auth-banner {
+      display: none; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 12px 18px; border-radius: 12px; background: #eef2ff; border: 1px solid #c7d2fe;
+      margin-bottom: 18px; font-size: 13px;
+    }
+    .auth-banner.visible { display: flex; flex-wrap: wrap; }
+
+    /* AI Command Bar */
+    .ai-bar {
+      background: var(--surface); border: 1px solid var(--border); border-top: 2px solid var(--indigo);
+      border-radius: 16px; padding: 16px 18px; box-shadow: var(--shadow); margin-bottom: 20px;
+    }
+    .ai-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+    .ai-icon { width: 40px; height: 40px; border-radius: 11px; background: var(--grad); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+    .ai-input-wrap { flex: 1; min-width: 240px; display: flex; align-items: center; gap: 8px; }
+    .ai-input { width: 100%; border: 0; outline: 0; font-size: 14px; color: var(--ink); background: transparent; padding: 6px 0; }
+    .ai-model-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #ede9fe; color: #5b21b6; font-size: 11.5px; font-weight: 600; font-family: 'IBM Plex Sans', monospace; }
+    .ai-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #f1f5f9; }
+    .ai-chip { padding: 4px 11px; border-radius: 999px; background: var(--surface-low); font-size: 12px; color: var(--ink-muted); transition: all 140ms ease; }
+    .ai-chip:hover { background: var(--indigo); color: #fff; }
+    .ai-reply { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: #f8faff; border: 1px solid #dbeafe; font-size: 13px; display: none; white-space: pre-wrap; }
+    .ai-reply.visible { display: block; }
+
+    /* KPI Grid */
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px; box-shadow: var(--shadow); transition: box-shadow 180ms ease; }
+    .card:hover { box-shadow: var(--shadow-md); }
+    .kpi-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .kpi-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--outline); }
+    .kpi-val-row { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .kpi-val { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+    .kpi-badge { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; }
+    .badge-emerald { background: var(--emerald-bg); color: var(--emerald); }
+    .badge-indigo { background: #e0e7ff; color: var(--indigo-dark); }
+    .badge-amber { background: var(--amber-bg); color: var(--amber); }
+    .badge-cyan { background: var(--cyan-bg); color: var(--cyan); }
+    .kpi-icon { width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+    .kpi-foot { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--ink-muted); margin-top: 12px; font-variant-numeric: tabular-nums; }
+    .prog-track { width: 100%; height: 7px; border-radius: 999px; background: var(--surface-low); overflow: hidden; margin-top: 14px; }
+    .prog-fill { height: 100%; border-radius: 999px; background: var(--grad); transition: width 300ms ease; }
+
+    /* Dual Bento Layout */
+    .bento-grid { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: 18px; align-items: start; }
+    .col-stack { display: flex; flex-direction: column; gap: 18px; }
+    .section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .section-title { font-size: 18px; font-weight: 700; letter-spacing: -0.015em; }
+    .section-sub { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--outline); }
+
+    .modules-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .mod-card { display: block; padding: 14px; border-radius: 12px; background: #f8faff; border: 1px solid #e6ebfa; transition: all 150ms ease; }
+    .mod-card:hover { background: #eef2ff; border-color: #c7d2fe; transform: translateY(-1px); }
+    .mod-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .mod-icon { width: 34px; height: 34px; border-radius: 9px; background: #fff; border: 1px solid var(--border); color: var(--indigo); display: flex; align-items: center; justify-content: center; font-size: 17px; }
+    .mod-title { font-size: 14px; font-weight: 700; color: var(--ink); }
+    .mod-desc { font-size: 12px; color: var(--ink-muted); margin-top: 3px; }
+    .mod-link { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; font-size: 11.5px; font-weight: 600; color: var(--indigo); }
+
+    .audit-list { display: flex; flex-direction: column; gap: 8px; }
+    .audit-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 11px; background: #f8faff; border: 1px solid #eef2ff; }
+    .audit-left { display: flex; align-items: center; gap: 11px; min-width: 0; }
+    .audit-ic { width: 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 16px; }
+    .audit-title { font-size: 13px; font-weight: 600; color: var(--ink); }
+    .audit-meta { font-size: 11.5px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .audit-time { font-size: 11px; color: var(--outline); font-family: 'IBM Plex Sans', monospace; white-space: nowrap; }
+
+    /* Right Panel */
+    .lead-box { padding: 14px; border-radius: 12px; background: #f8faff; border: 1px solid #e6ebfa; display: flex; flex-direction: column; gap: 12px; }
+    .lead-head { display: flex; align-items: center; gap: 12px; }
+    .lead-head img { width: 46px; height: 46px; border-radius: 10px; object-fit: cover; border: 2px solid #fff; box-shadow: var(--shadow); }
+    .lead-kv { background: #fff; border: 1px solid var(--border); border-radius: 9px; padding: 9px 11px; font-size: 12px; display: flex; flex-direction: column; gap: 5px; }
+    .lead-kv-row { display: flex; justify-content: space-between; gap: 8px; }
+
+    .tele-list { display: flex; flex-direction: column; gap: 9px; }
+    .tele-card { padding: 10px 12px; border-radius: 10px; background: #f8faff; border: 1px solid #e6ebfa; font-size: 12px; }
+    .tele-top { display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
+    .tele-sub { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-muted); margin-top: 4px; font-family: 'IBM Plex Sans', monospace; }
+
+    /* Modal */
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; z-index: 80; padding: 16px; }
+    .modal-backdrop.open { display: flex; }
+    .modal-card { width: 100%; max-width: 440px; background: #fff; border-radius: 16px; border: 1px solid var(--border); padding: 22px; box-shadow: 0 24px 48px rgba(15, 23, 42, 0.25); }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 11.5px; font-weight: 600; color: var(--ink-muted); margin-bottom: 4px; }
+    .field input, .field select { width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
+
+    .portal-footer { margin-top: 24px; padding: 16px 0 8px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--ink-muted); }
+
+    @media (max-width: 1200px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .bento-grid { grid-template-columns: 1fr; }
+      .role-tabs { display: none; }
+    }
+    @media (max-width: 900px) {
+      .sidebar { display: none; }
+      .shell-main { padding: 80px 16px 28px 16px; }
+      .modules-grid { grid-template-columns: 1fr; }
+      .cluster-pill { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-group">
+      <a class="brand-logo" href="/app/dashboard">
+        <img src="images/logo/logo.png" alt="Teckausigy" />
+        <span class="brand-badge">Enterprise</span>
+      </a>
+      <div class="cluster-pill" id="clusterPill">
+        <span class="dot" id="clusterDot"></span>
+        <span id="clusterStatusText">Checking self-hosted cluster…</span>
+      </div>
+    </div>
+
+    <div class="role-tabs">
+      <a class="role-tab active" href="/app/dashboard">Super Admin</a>
+      <a class="role-tab" href="/app/lms">Faculty / Teacher</a>
+      <a class="role-tab" href="/app/dashboard">Parent Portal</a>
+      <a class="role-tab" href="/app/lms">Student LMS</a>
+    </div>
+
+    <div class="top-actions">
+      <span class="campus-chip"><i class="ri-government-line" style="color:var(--indigo)"></i><span id="campusNameLbl">Teckausigy Campus</span></span>
+      <a class="user-chip" id="userBadgeLink" href="/app/auth/login">
+        <img src="images/placeholders/man.png" alt="User" />
+        <div style="text-align:left;line-height:1.15;padding-right:4px">
+          <div id="userNameLbl" style="font-size:12px;font-weight:700">Sign In</div>
+          <div id="userRoleLbl" style="font-size:10.5px;color:var(--ink-muted)">Teckausigy ID</div>
+        </div>
+      </a>
+    </div>
+  </header>
+
+  <aside class="sidebar">
+    <div>
+      <div class="nav-section">
+        <div class="nav-label">Operations ERP</div>
+        <a class="nav-item active" href="/portal"><i class="ri-dashboard-3-line"></i>Command Center</a>
+        <a class="nav-item" href="/app/dashboard"><i class="ri-layout-grid-line"></i>ERP Workspace</a>
+        <a class="nav-item" href="/app/crm"><i class="ri-user-add-line"></i>Admissions CRM</a>
+        <a class="nav-item" href="/app/students"><i class="ri-group-line"></i>Student SIS Roster</a>
+        <a class="nav-item" href="/app/finance"><i class="ri-wallet-3-line"></i>Tuition &amp; Finance</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-label">Learning Suite</div>
+        <a class="nav-item" href="/app/lms"><i class="ri-book-open-line"></i>Curriculum &amp; LMS</a>
+        <a class="nav-item" href="/app/exams"><i class="ri-file-list-3-line"></i>Gradebook &amp; Exams</a>
+        <a class="nav-item" href="/app/communication/chategy"><i class="ri-chat-3-line"></i>Chategy Realtime</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-label">Self-Hosted Cluster</div>
+        <a class="nav-item" href="/app/transport"><i class="ri-bus-line"></i>Fleet &amp; GPS Radar</a>
+        <a class="nav-item" href="/app/settings"><i class="ri-settings-3-line"></i>Cluster Settings</a>
+      </div>
+    </div>
+    <div class="sidebar-foot">
+      <span><span class="dot" style="display:inline-block;margin-right:6px"></span>PG18 + R2</span>
+      <span id="latencyBadge">-- ms</span>
+    </div>
+  </aside>
+
+  <main class="shell-main">
+    <section class="hero-row">
+      <div>
+        <div class="eyebrow">
+          <span class="dot"></span>
+          <span>Academic Year 2025-26</span>
+          <span>•</span>
+          <span style="color:var(--indigo)">Teckausigy Self-Hosted OS</span>
+        </div>
+        <h1 class="page-title">Institutional Command Center</h1>
+      </div>
+      <div class="hero-btns">
+        <a class="btn-soft" href="/erp/dashboard"><i class="ri-code-s-slash-line" style="color:var(--emerald)"></i>Angular 19 Source Build</a>
+        <button class="btn-soft" type="button" onclick="openAdmissionModal()"><i class="ri-user-add-line" style="color:var(--indigo)"></i>Quick Admission</button>
+        <a class="btn-soft" href="/app/communication/chategy"><i class="ri-megaphone-line" style="color:var(--violet)"></i>Campus Broadcast</a>
+        <button class="btn-primary" type="button" onclick="exportAuditSnapshot()"><i class="ri-file-download-line"></i>Export Audit CSV</button>
+      </div>
+    </section>
+
+    <div class="auth-banner" id="authBanner">
+      <div><strong>Authentication Required for Live Institutional Records:</strong> Sign in at <a href="/app/auth/login" style="color:var(--indigo);text-decoration:underline">/app/auth/login</a> (<code>admin / admin123</code>, <code>teacher / teacher123</code>, <code>parent / parent123</code>, <code>student / student123</code>) to inspect protected PostgreSQL KPIs and AI analytics.</div>
+      <a class="btn-primary" href="/app/auth/login"><i class="ri-login-box-line"></i>Sign In to Teckausigy</a>
+    </div>
+
+    <section class="ai-bar">
+      <div class="ai-top">
+        <div class="ai-icon"><i class="ri-sparkling-2-fill"></i></div>
+        <div class="ai-input-wrap">
+          <input class="ai-input" id="aiCommandInput" type="text" placeholder="Ask Teckausigy AI (Groq GPT-OSS 120B) about attendance, fees, CRM admissions or campus ops…" onkeydown="if(event.key==='Enter')submitAiQuery()" />
+          <button class="btn-primary" type="button" onclick="submitAiQuery()"><i class="ri-send-plane-2-line"></i>Ask AI</button>
+        </div>
+        <span class="ai-model-pill"><i class="ri-flashlight-line"></i>Groq GPT-OSS 120B</span>
+      </div>
+      <div class="ai-chips">
+        <span style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--outline)">Prompts:</span>
+        <button class="ai-chip" type="button" onclick="applyPrompt('Summarize today attendance and fee collection health for our campus')">Summarize attendance &amp; fee health</button>
+        <button class="ai-chip" type="button" onclick="applyPrompt('List priority actions for our pending CRM admissions inquiries')">Prioritize pending CRM leads</button>
+        <button class="ai-chip" type="button" onclick="applyPrompt('Draft a concise parent circular about upcoming mid-term schedule')">Draft parent exam circular</button>
+      </div>
+      <div class="ai-reply" id="aiReplyBox"></div>
+    </section>
+
+    <section class="kpi-grid">
+      <div class="card">
+        <div class="kpi-top">
+          <div>
+            <div class="kpi-label">Active Enrollment</div>
+            <div class="kpi-val-row">
+              <span class="kpi-val" id="kpiStudents">--</span>
+              <span class="kpi-badge badge-emerald" id="kpiStaff">Staff --</span>
+            </div>
+          </div>
+          <div class="kpi-icon badge-indigo"><i class="ri-group-line"></i></div>
+        </div>
+        <div class="kpi-foot"><span id="kpiLeadsFoot">CRM Inquiries: --</span><span>PostgreSQL 18 SIS</span></div>
+      </div>
+
+      <div class="card">
+        <div class="kpi-top">
+          <div>
+            <div class="kpi-label">Daily Attendance</div>
+            <div class="kpi-val-row">
+              <span class="kpi-val" id="kpiAttendance">--%</span>
+              <span class="kpi-badge badge-emerald">Live Sync</span>
+            </div>
+          </div>
+          <div class="kpi-icon badge-emerald"><i class="ri-user-follow-line"></i></div>
+        </div>
+        <div class="prog-track"><div class="prog-fill" id="attBar" style="width:0%;background:var(--emerald)"></div></div>
+        <div class="kpi-foot"><span id="attDayLbl">Latest Day</span><a href="/app/attendance" style="color:var(--indigo);font-weight:600">Open Register →</a></div>
+      </div>
+
+      <div class="card">
+        <div class="kpi-top">
+          <div>
+            <div class="kpi-label">Fee Collection</div>
+            <div class="kpi-val-row">
+              <span class="kpi-val" id="kpiFeeCollected">--</span>
+              <span class="kpi-badge badge-indigo">Razorpay</span>
+            </div>
+          </div>
+          <div class="kpi-icon badge-cyan"><i class="ri-bank-card-line"></i></div>
+        </div>
+        <div class="kpi-foot"><span id="kpiFeeToday">Today: --</span><span id="kpiFeeDue" style="color:var(--rose)">Due: --</span></div>
+      </div>
+
+      <div class="card">
+        <div class="kpi-top">
+          <div>
+            <div class="kpi-label">CRM Pipeline Stages</div>
+            <div class="kpi-val-row">
+              <span class="kpi-val" id="kpiCrmStages">--</span>
+              <span class="kpi-badge badge-amber" id="kpiVisitors">Approvals --</span>
+            </div>
+          </div>
+          <div class="kpi-icon badge-amber"><i class="ri-flow-chart"></i></div>
+        </div>
+        <div class="kpi-foot"><span>Active Admission Funnel</span><a href="/app/crm" style="color:var(--indigo);font-weight:600">Manage CRM →</a></div>
+      </div>
+    </section>
+
+    <section class="bento-grid">
+      <div class="col-stack">
+        <div class="card">
+          <div class="section-head">
+            <div>
+              <div class="section-sub">Integrated Infrastructure</div>
+              <h2 class="section-title">Core Institutional ERP Modules</h2>
+            </div>
+            <span class="kpi-badge badge-emerald">6 Systems Online</span>
+          </div>
+          <div class="modules-grid">
+            <a class="mod-card" href="/app/lms">
+              <div class="mod-head"><div class="mod-icon"><i class="ri-book-open-line"></i></div><span class="kpi-badge badge-emerald">Active</span></div>
+              <div class="mod-title">LMS &amp; Academics</div>
+              <div class="mod-desc">Courses, live lessons, batches, and digital content on R2.</div>
+              <div class="mod-link"><span>Manage Curricula</span><i class="ri-arrow-right-line"></i></div>
+            </a>
+            <a class="mod-card" href="/app/crm">
+              <div class="mod-head"><div class="mod-icon"><i class="ri-filter-3-line"></i></div><span class="kpi-badge badge-amber">Funnel</span></div>
+              <div class="mod-title">Admissions CRM</div>
+              <div class="mod-desc">Inquiries, Kanban pipeline stages, counselling &amp; conversion.</div>
+              <div class="mod-link"><span>Open CRM Kanban</span><i class="ri-arrow-right-line"></i></div>
+            </a>
+            <a class="mod-card" href="/app/finance">
+              <div class="mod-head"><div class="mod-icon"><i class="ri-money-rupee-circle-line"></i></div><span class="kpi-badge badge-emerald">Reconciled</span></div>
+              <div class="mod-title">Finance Ledger</div>
+              <div class="mod-desc">Fee structures, installments, Razorpay orders &amp; receipts.</div>
+              <div class="mod-link"><span>Open Fee Ledger</span><i class="ri-arrow-right-line"></i></div>
+            </a>
+            <a class="mod-card" href="/app/communication/chategy">
+              <div class="mod-head"><div class="mod-icon"><i class="ri-whatsapp-line"></i></div><span class="kpi-badge badge-cyan">SignalR</span></div>
+              <div class="mod-title">WhatsApp &amp; Chategy</div>
+              <div class="mod-desc">Real-time chat hub, SMTP mail, SMS &amp; WhatsApp templates.</div>
+              <div class="mod-link"><span>Launch Chategy</span><i class="ri-arrow-right-line"></i></div>
+            </a>
+            <a class="mod-card" href="/app/transport">
+              <div class="mod-head"><div class="mod-icon"><i class="ri-map-pin-2-line"></i></div><span class="kpi-badge badge-emerald">Firebase</span></div>
+              <div class="mod-title">Live Bus Radar GPS</div>
+              <div class="mod-desc">Live RTDB vehicle telemetry, routes &amp; stop notifications.</div>
+              <div class="mod-link"><span>Open Fleet Radar</span><i class="ri-arrow-right-line"></i></div>
+            </a>
+            <a class="mod-card" href="/app/exams">
+              <div class="mod-head"><div class="mod-icon"><i class="ri-award-line"></i></div><span class="kpi-badge badge-indigo">NEP 360</span></div>
+              <div class="mod-title">Assessments &amp; Reports</div>
+              <div class="mod-desc">Exam schedules, marks entry, and printable report cards.</div>
+              <div class="mod-link"><span>Open Exams</span><i class="ri-arrow-right-line"></i></div>
+            </a>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-head">
+            <div>
+              <div class="section-sub">Real-Time Security &amp; Ops Ledger</div>
+              <h2 class="section-title">Institutional Audit Stream</h2>
+            </div>
+            <button class="btn-soft" type="button" onclick="loadLiveData()"><i class="ri-refresh-line"></i>Refresh</button>
+          </div>
+          <div class="audit-list" id="auditList">
+            <div class="audit-row">
+              <div class="audit-left">
+                <div class="audit-ic badge-indigo"><i class="ri-shield-check-line"></i></div>
+                <div>
+                  <div class="audit-title">Self-Hosted Audit Log Stream Ready</div>
+                  <div class="audit-meta">Sign in to view live authentication events, notifications &amp; operational logs.</div>
+                </div>
+              </div>
+              <span class="audit-time">standby</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-stack">
+        <div class="card">
+          <div class="section-head">
+            <div>
+              <div class="section-sub">Priority CRM</div>
+              <h2 class="section-title" style="font-size:16px">Admissions Queue</h2>
+            </div>
+            <span class="kpi-badge badge-amber" id="queueCountPill">Live Queue</span>
+          </div>
+          <div class="lead-box">
+            <div class="lead-head">
+              <img src="images/placeholders/boy.png" alt="Applicant" />
+              <div style="min-width:0;flex:1">
+                <div id="topLeadName" style="font-weight:700;font-size:14px">Sign in to inspect inquiries</div>
+                <div id="topLeadSub" style="font-size:12px;color:var(--ink-muted)">CRM pipeline loads after authentication</div>
+              </div>
+            </div>
+            <div class="lead-kv">
+              <div class="lead-kv-row"><span style="color:var(--outline)">Status:</span><span id="topLeadStatus" style="font-weight:600">--</span></div>
+              <div class="lead-kv-row"><span style="color:var(--outline)">Contact:</span><span id="topLeadContact">--</span></div>
+              <div class="lead-kv-row"><span style="color:var(--outline)">Source:</span><span id="topLeadSource">--</span></div>
+            </div>
+            <a class="btn-primary" style="justify-content:center" href="/app/crm"><i class="ri-external-link-line"></i>Manage Full CRM Queue</a>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-head">
+            <div>
+              <div class="section-sub">Self-Hosted Core</div>
+              <h2 class="section-title" style="font-size:16px">Cluster Telemetry</h2>
+            </div>
+            <span class="kpi-badge badge-emerald" id="teleBadge">Probing…</span>
+          </div>
+          <div class="tele-list">
+            <div class="tele-card">
+              <div class="tele-top"><span><i class="ri-server-line" style="color:var(--indigo);margin-right:6px"></i>Teckausigy API Server</span><span id="teleUptime" style="color:var(--emerald)">Node.js</span></div>
+              <div class="tele-sub"><span id="telePort">HTTP/WS :8080</span><span id="telePlatform">Teckausigy</span></div>
+            </div>
+            <div class="tele-card">
+              <div class="tele-top"><span><i class="ri-database-2-line" style="color:var(--violet);margin-right:6px"></i>PostgreSQL 18 Engine</span><span id="teleDbState" style="color:var(--emerald)">Active</span></div>
+              <div class="tele-sub"><span id="teleDbName">teckausigy_own</span><span>ACID + pgcrypto</span></div>
+            </div>
+            <div class="tele-card">
+              <div class="tele-top"><span><i class="ri-cloud-line" style="color:var(--cyan);margin-right:6px"></i>Cloudflare R2 + Firebase + Groq</span><span style="color:var(--ink)">Connected</span></div>
+              <div class="tele-sub"><span>S3 Compatible Storage</span><span>Razorpay Test</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="portal-footer">
+      <div><strong>© 2026 Teckausigy Platform.</strong> Self-Hosted EdTech ERP &amp; LMS Cluster.</div>
+      <div style="display:flex;gap:14px;align-items:center">
+        <a href="/app/dashboard">Open Angular ERP</a>
+        <span>•</span>
+        <a href="/api/v1/utility/ping">Ping JSON</a>
+        <span>•</span>
+        <a href="/app/auth/login">Sign In</a>
+      </div>
+    </footer>
+  </main>
+
+  <div class="modal-backdrop" id="admissionModal">
+    <div class="modal-card">
+      <div class="section-head" style="margin-bottom:14px">
+        <h3 style="font-size:17px;font-weight:700">Quick Admission Inquiry</h3>
+        <button type="button" onclick="closeAdmissionModal()" style="font-size:18px;color:var(--outline)">×</button>
+      </div>
+      <div class="field"><label>Student Full Name</label><input id="qaStudentName" type="text" placeholder="e.g. Aarav Verma" /></div>
+      <div class="field"><label>Parent Name</label><input id="qaParentName" type="text" placeholder="e.g. Meera Verma" /></div>
+      <div class="field"><label>Mobile Number</label><input id="qaPhone" type="text" placeholder="+91 98XXXXXXXX" /></div>
+      <div class="field"><label>Email</label><input id="qaEmail" type="email" placeholder="parent@example.com" /></div>
+      <div id="qaMsg" style="font-size:12px;margin-bottom:10px;display:none"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button class="btn-soft" type="button" onclick="closeAdmissionModal()">Cancel</button>
+        <button class="btn-primary" type="button" onclick="submitQuickAdmission()">Create Inquiry</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function getToken() {
+      try {
+        const raw = localStorage.getItem('oauth2_token');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && (parsed.access_token || parsed.AccessToken)) return parsed.access_token || parsed.AccessToken;
+        }
+      } catch (_) {}
+      return localStorage.getItem('access_token') || '';
+    }
+    function authHeaders() {
+      const t = getToken();
+      return t ? { 'Authorization': 'Bearer ' + t, 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json' };
+    }
+    function applyPrompt(txt) {
+      const el = document.getElementById('aiCommandInput');
+      el.value = txt;
+      el.focus();
+    }
+    function openAdmissionModal() { document.getElementById('admissionModal').classList.add('open'); }
+    function closeAdmissionModal() { document.getElementById('admissionModal').classList.remove('open'); }
+
+    async function probeHealth() {
+      const t0 = performance.now();
+      try {
+        const res = await fetch('/health');
+        const ms = Math.round(performance.now() - t0);
+        const h = await res.json();
+        document.getElementById('latencyBadge').textContent = ms + ' ms';
+        document.getElementById('teleBadge').textContent = h.status === 'ok' ? 'Healthy' : 'Degraded';
+        document.getElementById('teleDbName').textContent = h.database || 'teckausigy_own';
+        document.getElementById('telePlatform').textContent = h.platform || 'Teckausigy';
+        document.getElementById('clusterStatusText').textContent = 'Self-Hosted Online • ' + (h.database || 'teckausigy_own') + ' • ' + ms + 'ms';
+      } catch (e) {
+        document.getElementById('clusterDot').classList.add('warn');
+        document.getElementById('clusterStatusText').textContent = 'Cluster unreachable';
+      }
+    }
+
+    async function loadLiveData() {
+      await probeHealth();
+      const token = getToken();
+      if (!token) {
+        document.getElementById('authBanner').classList.add('visible');
+        return;
+      }
+      document.getElementById('authBanner').classList.remove('visible');
+      try {
+        const [ctxR, statsR, feeR, attR, crmR, logsR] = await Promise.all([
+          fetch('/api/v1/system-user/current', { headers: authHeaders() }),
+          fetch('/api/v1/dashboard-stats', { headers: authHeaders() }),
+          fetch('/api/v1/dashboard-stats/fee-summary', { headers: authHeaders() }),
+          fetch('/api/v1/dashboard-stats/attendance-trend', { headers: authHeaders() }),
+          fetch('/api/v1/enquiry/search', { method: 'POST', headers: authHeaders(), body: JSON.stringify({}) }),
+          fetch('/admin/logs/api/entries', { headers: authHeaders() })
+        ]);
+
+        if (ctxR.status === 401) {
+          document.getElementById('authBanner').classList.add('visible');
+          return;
+        }
+        if (ctxR.ok) {
+          const me = await ctxR.json();
+          document.getElementById('userNameLbl').textContent = me.Name || me.UserName || 'Teckausigy User';
+          document.getElementById('userRoleLbl').textContent = (me.UserType || 'Member') + (me.IsSuperAdmin ? ' • SuperAdmin' : '');
+          const campusTitle = me.AccessibleCampuses && me.AccessibleCampuses[0] && me.AccessibleCampuses[0].CampusName;
+          if (campusTitle) document.getElementById('campusNameLbl').textContent = campusTitle;
+          document.getElementById('userBadgeLink').href = '/app/dashboard';
+        }
+        if (statsR.ok) {
+          const s = await statsR.json();
+          document.getElementById('kpiStudents').textContent = Number(s.TotalStudent || 0).toLocaleString();
+          document.getElementById('kpiStaff').textContent = (s.TotalStaff || 0) + ' Staff';
+          document.getElementById('kpiLeadsFoot').textContent = 'CRM Month Inquiries: ' + (s.NewEnquiriesThisMonth || 0);
+          document.getElementById('kpiVisitors').textContent = 'Visitors ' + (s.VisitorsNotCheckedOut || 0);
+        }
+        if (feeR.ok) {
+          const f = await feeR.json();
+          document.getElementById('kpiFeeCollected').textContent = '₹' + Number(f.MonthFeeCollected || 0).toLocaleString('en-IN');
+          document.getElementById('kpiFeeToday').textContent = 'Today: ₹' + Number(f.TodayFeeCollected || 0).toLocaleString('en-IN');
+          document.getElementById('kpiFeeDue').textContent = 'Due: ₹' + Number(f.TotalFeeDue || 0).toLocaleString('en-IN');
+        }
+        if (attR.ok) {
+          const arr = await attR.json();
+          const last = Array.isArray(arr) && arr.length ? arr[arr.length - 1] : null;
+          if (last) {
+            document.getElementById('kpiAttendance').textContent = last.StudentAttendancePercent + '%';
+            document.getElementById('attBar').style.width = last.StudentAttendancePercent + '%';
+            document.getElementById('attDayLbl').textContent = last.DayName + ' (' + last.Date + ')';
+          }
+        }
+        if (crmR.ok) {
+          const crmData = await crmR.json();
+          const items = Array.isArray(crmData) ? crmData : (crmData.Items || []);
+          document.getElementById('kpiCrmStages').textContent = items.length;
+          document.getElementById('queueCountPill').textContent = 'Live Leads (' + items.length + ')';
+          if (items[0]) {
+            const lead = items[0];
+            document.getElementById('topLeadName').textContent = lead.StudentName || lead.FullName || 'Lead Applicant';
+            document.getElementById('topLeadSub').textContent = 'Parent: ' + (lead.ParentName || lead.FatherName || 'Registered Guardian');
+            document.getElementById('topLeadStatus').textContent = lead.StageName || lead.Status || 'Open';
+            document.getElementById('topLeadContact').textContent = lead.Mobile || lead.Email || '--';
+            document.getElementById('topLeadSource').textContent = lead.Source || 'Website';
+          }
+        }
+        if (logsR.ok) {
+          const lg = await logsR.json();
+          const entries = (lg.Items || []).slice(0, 5);
+          if (entries.length) {
+            document.getElementById('auditList').innerHTML = entries.map(e => `
+              <div class="audit-row">
+                <div class="audit-left">
+                  <div class="audit-ic badge-indigo"><i class="ri-shield-user-line"></i></div>
+                  <div style="min-width:0">
+                    <div class="audit-title">${escapeHtml(e.Title || 'System Event')}</div>
+                    <div class="audit-meta">${escapeHtml(e.Detail || e.UserName || 'Teckausigy Auth / Notification')}</div>
+                  </div>
+                </div>
+                <span class="audit-time">${escapeHtml(String(e.Timestamp || '').slice(0, 19).replace('T', ' '))}</span>
+              </div>
+            `).join('');
+          }
+        } else if (logsR.status === 403) {
+          document.getElementById('auditList').innerHTML = '<div class="audit-row"><div class="audit-left"><div class="audit-ic badge-indigo"><i class="ri-lock-line"></i></div><div><div class="audit-title">Security Audit Restricted</div><div class="audit-meta">Full audit logs are reserved for SuperAdmin accounts.</div></div></div><span class="audit-time">RBAC</span></div>';
+        }
+      } catch (err) {
+        console.error('Portal sync error:', err);
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    }
+
+    async function submitAiQuery() {
+      const inp = document.getElementById('aiCommandInput');
+      const box = document.getElementById('aiReplyBox');
+      const prompt = (inp.value || '').trim();
+      if (!prompt) return;
+      if (!getToken()) {
+        box.classList.add('visible');
+        box.textContent = 'Please sign in first (/app/auth/login) to query the Teckausigy Groq AI copilot.';
+        return;
+      }
+      box.classList.add('visible');
+      box.textContent = 'Querying self-hosted Teckausigy AI (Groq GPT-OSS 120B)…';
+      try {
+        const res = await fetch('/api/v1/ai/chat/chat', {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify({ Message: prompt, Prompt: prompt })
+        });
+        const data = await res.json();
+        box.textContent = data.Reply || data.reply || data.Message || data.message || JSON.stringify(data);
+      } catch (e) {
+        box.textContent = 'AI query error: ' + e.message;
+      }
+    }
+
+    async function submitQuickAdmission() {
+      const msg = document.getElementById('qaMsg');
+      msg.style.display = 'block';
+      if (!getToken()) {
+        msg.style.color = 'var(--rose)';
+        msg.textContent = 'Sign in required before creating CRM inquiries.';
+        return;
+      }
+      const payload = {
+        StudentName: document.getElementById('qaStudentName').value.trim(),
+        ParentName: document.getElementById('qaParentName').value.trim(),
+        Mobile: document.getElementById('qaPhone').value.trim(),
+        Email: document.getElementById('qaEmail').value.trim(),
+        Source: 'CommandCenter'
+      };
+      const res = await fetch('/api/v1/enquiry', { method: 'POST', headers: authHeaders(), body: JSON.stringify(payload) });
+      const data = await res.json();
+      if (res.ok) {
+        msg.style.color = 'var(--emerald)';
+        msg.textContent = 'Inquiry ' + (data.EnquiryNo || '') + ' saved to PostgreSQL CRM!';
+        setTimeout(() => { closeAdmissionModal(); loadLiveData(); }, 700);
+      } else {
+        msg.style.color = 'var(--rose)';
+        msg.textContent = data.message || 'Failed to save inquiry.';
+      }
+    }
+
+    async function exportAuditSnapshot() {
+      if (!getToken()) { window.location.href = '/app/auth/login'; return; }
+      const res = await fetch('/admin/logs/api/download', { headers: authHeaders() });
+      if (!res.ok) return alert('SuperAdmin login required to export full security audit CSV.');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'teckausigy-audit-logs.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    loadLiveData();
+    setInterval(() => { if (getToken()) loadLiveData(); }, 30000);
+  </script>
+</body>
+</html>

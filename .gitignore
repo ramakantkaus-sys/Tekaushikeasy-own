@@ -11,4 +11,10 @@ backend/config/firebase-service-account.json
 backend/uploads/
 database/pgdata/
 database/*.log
+.angular/
+frontend-raw/.angular/
+frontend-raw/dist/
 *.log
+.angular/
+frontend-raw/.angular/
+frontend-raw/dist/

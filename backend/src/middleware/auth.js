@@ -16,16 +16,18 @@ async function buildUserContext(userId, overrideCampusId = null) {
     `SELECT u.*, o.code AS org_code, o.name AS org_name
      FROM app_users u
      JOIN organizations o ON o.id = u.organization_id
-     WHERE u.id = $1`,
+     WHERE u.id = $1 AND u.is_active = true`,
     [userId]
   );
   if (!user) return null;
 
   const campusId = overrideCampusId || user.default_campus_id;
-  const campus = await queryOne(`SELECT * FROM campuses WHERE id = $1`, [campusId]);
-  const ay = await queryOne(`SELECT * FROM academic_years WHERE campus_id = $1 AND is_current = true LIMIT 1`, [campusId])
+  const campus = await queryOne(`SELECT * FROM campuses WHERE id = $1`, [campusId])
+    || await queryOne(`SELECT * FROM campuses WHERE organization_id = $1 ORDER BY is_default DESC LIMIT 1`, [user.organization_id]);
+  const ay = await queryOne(`SELECT * FROM academic_years WHERE campus_id = $1 AND is_current = true LIMIT 1`, [campus.id])
     || await queryOne(`SELECT * FROM academic_years WHERE is_current = true LIMIT 1`);
   const emp = await queryOne(`SELECT id FROM employees WHERE user_id = $1 LIMIT 1`, [userId]);
+  const stu = await queryOne(`SELECT id FROM students WHERE user_id = $1 LIMIT 1`, [userId]);
 
   const rolesRes = await query(
     `SELECT r.id, r.name, r.acls FROM roles r
@@ -35,15 +37,20 @@ async function buildUserContext(userId, overrideCampusId = null) {
   );
   const aclSet = new Set();
   const roleIds = [];
+  const roleNames = [];
   for (const r of rolesRes.rows) {
     roleIds.push(r.id);
+    roleNames.push(r.name);
     if (Array.isArray(r.acls)) r.acls.forEach((a) => aclSet.add(a));
   }
 
-  const allCampuses = await query(
-    `SELECT id, code, name, logo, is_default FROM campuses WHERE organization_id = $1 ORDER BY is_default DESC, name ASC`,
-    [user.organization_id]
-  );
+  const allCampuses = user.is_super_admin || user.has_multi_campus_access
+    ? await query(`SELECT id, code, name, logo, is_default FROM campuses WHERE organization_id = $1 ORDER BY is_default DESC, name ASC`, [user.organization_id])
+    : await query(`SELECT id, code, name, logo, is_default FROM campuses WHERE id = $1`, [campus.id]);
+
+  const activePersonaInt = user.user_type === 'Parent' ? 2 : (user.active_persona || 1);
+  const activePersonaStr = activePersonaInt === 2 ? 'Parent' : 'Staff';
+  const effectiveUserType = activePersonaInt === 2 ? 'Parent' : (user.user_type || 'Staff');
 
   const userDataJwt = {
     OrganizationCode: user.org_code || 'DPS',
@@ -52,17 +59,17 @@ async function buildUserContext(userId, overrideCampusId = null) {
     UserName: user.username,
     Name: user.full_name,
     LanguageId: '00000000-0000-0000-0000-000000000001',
-    Roles: [],
+    Roles: roleIds,
     UserInfoId: user.id,
     OrganizationId: user.organization_id,
     AcademicYearId: ay?.id || '00000000-0000-0000-0000-000000000001',
     AcademicYear: ay?.name || '2026-2027',
-    UserType: user.user_type === 'ExternalStudent' ? 4 : 1,
+    UserType: effectiveUserType === 'ExternalStudent' ? 4 : effectiveUserType === 'Parent' ? 2 : 1,
     CampusType: campus?.campus_type ?? 0,
     IsSuperAdmin: Boolean(user.is_super_admin),
     TimeZone: campus?.timezone || 'Asia/Kolkata',
     AppConfig: null,
-    ACLs: [],
+    ACLs: [...aclSet],
     DateFormat: campus?.date_format || 'dd/MM/yyyy',
     CountryCode: campus?.country_code || '+91',
     DateTimeFormatName: campus?.date_time_format || 'DD/MM/YYYY HH:mm',
@@ -72,25 +79,27 @@ async function buildUserContext(userId, overrideCampusId = null) {
     AccessibleCampuses: [],
     HasMultiCampusAccess: Boolean(user.has_multi_campus_access),
     HasDualPersona: Boolean(user.has_dual_persona),
-    ActivePersona: user.active_persona || 1,
+    ActivePersona: activePersonaInt,
     EmployeeEnrollmentId: emp?.id || '00000000-0000-0000-0000-000000000001',
-    ParentId: '00000000-0000-0000-0000-000000000001',
+    StudentEnrollmentId: stu?.id || null,
+    ParentId: effectiveUserType === 'Parent' ? user.id : '00000000-0000-0000-0000-000000000001',
     EnabledModules: [],
-    CampusId: campus?.id || campusId
+    CampusId: campus.id
   };
 
-  const activePersonaStr = user.active_persona === 2 ? 'Parent' : 'Staff';
+  const rawCfg = user.app_config || {};
+  const normalizedTheme = rawCfg.Theme === 'classegy' ? 'teckausigy' : (rawCfg.Theme || 'teckausigy');
   const fullUserVM = {
     ...userDataJwt,
     Roles: roleIds,
-    UserType: user.active_persona === 2 ? 'Parent' : (user.user_type || 'Staff'),
+    UserType: effectiveUserType,
     CampusType: 'School',
-    AppConfig: user.app_config || {
-      Theme: 'Classic-blue',
-      Mode: 'Light',
-      DateTimeFormatName: null,
-      NavLayout: 'sidebar',
-      SidebarState: 'expanded'
+    AppConfig: {
+      Theme: normalizedTheme,
+      Mode: rawCfg.Mode || 'Light',
+      DateTimeFormatName: rawCfg.DateTimeFormatName || null,
+      NavLayout: rawCfg.NavLayout || 'sidebar',
+      SidebarState: rawCfg.SidebarState || 'expanded'
     },
     ACLs: [...aclSet],
     Gender: user.gender || 'Male',
@@ -102,7 +111,7 @@ async function buildUserContext(userId, overrideCampusId = null) {
       Logo: c.logo,
       IsDefault: c.is_default,
       RoleId: roleIds[0] || '00000000-0000-0000-0000-000000000001',
-      RoleName: 'Super Admin'
+      RoleName: roleNames[0] || 'User'
     }))
   };
 
@@ -113,7 +122,9 @@ async function issueTokenPair(userId, campusId = null) {
   const ctx = await buildUserContext(userId, campusId);
   if (!ctx) return null;
 
+  const jti = crypto.randomUUID();
   const payload = {
+    jti,
     ClientId: 'ngapp',
     UserName: ctx.user.username,
     UserData: JSON.stringify(ctx.userDataJwt),
@@ -123,11 +134,11 @@ async function issueTokenPair(userId, campusId = null) {
   const accessToken = jwt.sign(payload, config.jwtSecret, {
     algorithm: 'HS256',
     expiresIn: config.jwtExpiresIn,
-    issuer: 'localhost',
-    audience: 'localhost'
+    issuer: 'teckausigy',
+    audience: 'teckausigy-app'
   });
 
-  const refreshToken = crypto.randomBytes(16).toString('hex');
+  const refreshToken = crypto.randomBytes(24).toString('hex');
   await query(
     `INSERT INTO refresh_tokens (token, user_id, campus_id, expires_at)
      VALUES ($1, $2, $3, NOW() + ($4 || ' days')::interval)`,
@@ -144,43 +155,77 @@ async function issueTokenPair(userId, campusId = null) {
   };
 }
 
-function parseAuth(req, res, next) {
+function extractBearerToken(req) {
   const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : (req.query.access_token || '');
-  if (token) {
-    try {
-      const decoded = jwt.verify(token, config.jwtSecret);
-      const ud = typeof decoded.UserData === 'string' ? JSON.parse(decoded.UserData) : decoded.UserData;
-      req.auth = ud;
-    } catch {}
-  }
-  if (!req.auth) {
-    req.auth = {
-      UserId: '00000000-0000-0000-0000-000000000002',
-      UserName: 'admin',
-      Name: 'Dinesh Kumar Sharma',
-      OrganizationId: '00000000-0000-0000-0000-000000000001',
-      CampusId: '00000000-0000-0000-0000-000000000001',
-      AcademicYearId: '00000000-0000-0000-0000-000000000001'
-    };
-  }
-  next();
+  if (header.startsWith('Bearer ')) return header.slice(7).trim();
+  return req.query?.access_token ? String(req.query.access_token).trim() : '';
 }
 
-function requireAuth(req, res, next) {
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
-  if (!token) {
-    return res.status(401).json({ message: 'Unauthorized' });
+async function verifyJwtToken(token) {
+  if (!token) return null;
+  const decoded = jwt.verify(token, config.jwtSecret);
+  if (decoded.jti) {
+    const rev = await queryOne(`SELECT 1 FROM revoked_tokens WHERE jti = $1`, [decoded.jti]);
+    if (rev) throw new Error('Token revoked');
   }
+  const ud = typeof decoded.UserData === 'string' ? JSON.parse(decoded.UserData) : decoded.UserData;
+  if (!ud?.UserId) throw new Error('Invalid token payload');
+  const user = await queryOne(
+    `SELECT id, is_active, is_super_admin, has_multi_campus_access, default_campus_id, active_persona, user_type
+     FROM app_users WHERE id = $1`,
+    [ud.UserId]
+  );
+  if (!user || !user.is_active) throw new Error('Account inactive or deleted');
+  return { decoded, ud, user };
+}
+
+async function requireAuth(req, res, next) {
   try {
-    const decoded = jwt.verify(token, config.jwtSecret);
-    const ud = typeof decoded.UserData === 'string' ? JSON.parse(decoded.UserData) : decoded.UserData;
+    const token = extractBearerToken(req);
+    if (!token) {
+      return res.status(401).json({ message: 'Unauthorized: Bearer token required' });
+    }
+    const verified = await verifyJwtToken(token);
+    const { decoded, ud, user } = verified;
+
+    // Only honor X-Campus-Id header when user has multi-campus/super-admin access or assigned role on that campus
+    const reqCampus = req.headers['x-campus-id'];
+    if (reqCampus && /^[0-9a-f-]{36}$/i.test(String(reqCampus)) && String(reqCampus) !== ud.CampusId) {
+      if (user.is_super_admin || user.has_multi_campus_access) {
+        ud.CampusId = String(reqCampus);
+      } else {
+        const hasRole = await queryOne(
+          `SELECT 1 FROM user_roles WHERE user_id = $1 AND campus_id = $2 LIMIT 1`,
+          [user.id, String(reqCampus)]
+        );
+        if (hasRole) ud.CampusId = String(reqCampus);
+      }
+    }
+
+    ud.IsSuperAdmin = Boolean(user.is_super_admin);
+    ud._jti = decoded.jti || null;
+    ud._exp = decoded.exp || null;
     req.auth = ud;
     return next();
   } catch (err) {
-    return res.status(401).json({ message: 'Invalid or expired token' });
+    return res.status(401).json({ message: err.message || 'Invalid or expired token' });
   }
 }
 
-module.exports = { buildUserContext, issueTokenPair, parseAuth, requireAuth };
+function requireSuperAdminOrAcl(acl) {
+  return (req, res, next) => {
+    if (!req.auth) return res.status(401).json({ message: 'Unauthorized' });
+    if (req.auth.IsSuperAdmin) return next();
+    if (acl && Array.isArray(req.auth.ACLs) && req.auth.ACLs.includes(acl)) return next();
+    return res.status(403).json({ message: `Forbidden: requires ${acl || 'SuperAdmin'} permission` });
+  };
+}
+
+module.exports = {
+  buildUserContext,
+  issueTokenPair,
+  extractBearerToken,
+  verifyJwtToken,
+  requireAuth,
+  requireSuperAdminOrAcl
+};

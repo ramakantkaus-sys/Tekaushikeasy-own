@@ -49,7 +49,7 @@ async function doAiText(instruction, text) {
 async function runAiSqlReport(naturalQuery) {
   const start = Date.now();
   const schemaSummary = `
-PostgreSQL 18 tables in database classegy_own:
+PostgreSQL 18 tables in database teckausigy_own:
 - crm_enquiries(id, enquiry_no, student_name, mobile, email, course_name, source, lead_priority, status, created_at)
 - crm_admission_stages(id, name, sequence_order, sla_hours)
 - students(id, enrollment_no, roll_no, first_name, last_name, gender, father_name, mobile, status, admission_date)

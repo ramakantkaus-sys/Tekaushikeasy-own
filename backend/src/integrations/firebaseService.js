@@ -6,8 +6,16 @@ let initialized = false;
 
 function getFirebaseAdmin() {
   if (initialized) return admin;
-  if (fs.existsSync(config.firebase.serviceAccountPath)) {
-    const sa = require(config.firebase.serviceAccountPath);
+  let sa = null;
+  if (config.firebase.serviceAccountJson) {
+    try {
+      sa = JSON.parse(config.firebase.serviceAccountJson);
+    } catch {}
+  }
+  if (!sa && fs.existsSync(config.firebase.serviceAccountPath)) {
+    sa = require(config.firebase.serviceAccountPath);
+  }
+  if (sa) {
     admin.initializeApp({
       credential: admin.credential.cert(sa),
       databaseURL: config.firebase.databaseURL || undefined
@@ -19,7 +27,7 @@ function getFirebaseAdmin() {
 
 async function createCustomToken(uid, claims = {}) {
   const fb = getFirebaseAdmin();
-  if (!fb) throw new Error('Firebase Service Account JSON not found');
+  if (!fb) throw new Error('Firebase Service Account not configured');
   return fb.auth().createCustomToken(String(uid), claims);
 }
 

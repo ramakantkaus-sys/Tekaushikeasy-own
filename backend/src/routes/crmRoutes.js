@@ -1,6 +1,6 @@
 const express = require('express');
 const { query, queryOne } = require('../db/pool');
-const { parseAuth } = require('../middleware/auth');
+const { requireAuth } = require('../middleware/auth');
 const config = require('../config/env');
 const razorpayService = require('../integrations/razorpayService');
 const emailService = require('../integrations/emailService');
@@ -72,7 +72,7 @@ function formatEnquiryVM(row) {
 }
 
 // Stages
-router.get('/api/v1/crm-admission-stage', parseAuth, async (req, res) => {
+router.get('/api/v1/crm-admission-stage', requireAuth, async (req, res) => {
   const stages = await query(`SELECT * FROM crm_admission_stages WHERE campus_id = $1 ORDER BY sequence_order ASC`, [req.auth.CampusId]);
   const enqs = await query(
     `SELECT e.*, s.name AS stage_name, s.color_code AS stage_color, s.sla_hours AS stage_sla,
@@ -101,7 +101,7 @@ router.get('/api/v1/crm-admission-stage', parseAuth, async (req, res) => {
   })));
 });
 
-router.get('/api/v1/crm-admission-stage/:id', async (req, res) => {
+router.get('/api/v1/crm-admission-stage/:id', requireAuth, async (req, res) => {
   const s = await queryOne(`SELECT * FROM crm_admission_stages WHERE id = $1`, [req.params.id]).catch(() => null);
   if (!s) return res.status(404).json({ message: 'Stage not found' });
   res.json({
@@ -110,7 +110,7 @@ router.get('/api/v1/crm-admission-stage/:id', async (req, res) => {
   });
 });
 
-router.post('/api/v1/crm-admission-stage', parseAuth, async (req, res) => {
+router.post('/api/v1/crm-admission-stage', requireAuth, async (req, res) => {
   const b = req.body || {};
   const row = await queryOne(
     `INSERT INTO crm_admission_stages (campus_id, name, sequence_order, color_code, sla_hours, is_default, is_terminal_won, is_terminal_lost)
@@ -120,7 +120,7 @@ router.post('/api/v1/crm-admission-stage', parseAuth, async (req, res) => {
   res.json({ Id: row.id, Name: row.name, SequenceOrder: row.sequence_order, ColorCode: row.color_code, SlaHours: row.sla_hours });
 });
 
-router.put('/api/v1/crm-admission-stage', parseAuth, async (req, res) => {
+router.put('/api/v1/crm-admission-stage', requireAuth, async (req, res) => {
   const b = req.body || {};
   const row = await queryOne(
     `UPDATE crm_admission_stages SET name = COALESCE($2, name), color_code = COALESCE($3, color_code), sla_hours = COALESCE($4, sla_hours)
@@ -130,12 +130,12 @@ router.put('/api/v1/crm-admission-stage', parseAuth, async (req, res) => {
   res.json(row || { success: true });
 });
 
-router.delete('/api/v1/crm-admission-stage/:id', async (req, res) => {
+router.delete('/api/v1/crm-admission-stage/:id', requireAuth, async (req, res) => {
   await query(`DELETE FROM crm_admission_stages WHERE id = $1`, [req.params.id]);
   res.json({ success: true });
 });
 
-router.put('/api/v1/crm-admission-stage/reorder', async (req, res) => {
+router.put('/api/v1/crm-admission-stage/reorder', requireAuth, async (req, res) => {
   const list = Array.isArray(req.body) ? req.body : (req.body?.StageIds || []);
   for (let i = 0; i < list.length; i++) {
     const id = typeof list[i] === 'string' ? list[i] : list[i]?.Id;
@@ -144,12 +144,12 @@ router.put('/api/v1/crm-admission-stage/reorder', async (req, res) => {
   res.json({ success: true });
 });
 
-router.post('/api/v1/crm-admission-stage/initialize-default', parseAuth, async (req, res) => {
+router.post('/api/v1/crm-admission-stage/initialize-default', requireAuth, async (req, res) => {
   res.json({ success: true });
 });
 
 // CRM Configs
-router.post('/api/v1/crm-config/search', parseAuth, async (req, res) => {
+router.post('/api/v1/crm-config/search', requireAuth, async (req, res) => {
   const ct = req.body?.ConfigType;
   const rows = ct
     ? await query(`SELECT * FROM crm_configs WHERE campus_id = $1 AND config_type = $2 ORDER BY sequence_order`, [req.auth.CampusId, ct])
@@ -157,7 +157,7 @@ router.post('/api/v1/crm-config/search', parseAuth, async (req, res) => {
   res.json(rows.rows.map(c => ({ Id: c.id, ConfigType: c.config_type, Name: c.name, Description: c.description, ColorCode: c.color_code, IsActive: c.is_active })));
 });
 
-router.post('/api/v1/crm-config', parseAuth, async (req, res) => {
+router.post('/api/v1/crm-config', requireAuth, async (req, res) => {
   const b = req.body || {};
   const row = await queryOne(
     `INSERT INTO crm_configs (campus_id, config_type, name, description, color_code, is_active) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
@@ -166,13 +166,13 @@ router.post('/api/v1/crm-config', parseAuth, async (req, res) => {
   res.json({ Id: row.id, ConfigType: row.config_type, Name: row.name, IsActive: row.is_active });
 });
 
-router.delete('/api/v1/crm-config/:id', async (req, res) => {
+router.delete('/api/v1/crm-config/:id', requireAuth, async (req, res) => {
   await query(`DELETE FROM crm_configs WHERE id = $1`, [req.params.id]);
   res.json({ success: true });
 });
 
 // Agents
-router.get('/api/v1/enquiry-agents', parseAuth, async (req, res) => {
+router.get('/api/v1/enquiry-agents', requireAuth, async (req, res) => {
   const rows = await query(`SELECT * FROM crm_enquiry_agents WHERE campus_id = $1 AND is_deleted = false ORDER BY name`, [req.auth.CampusId]);
   res.json(rows.rows.map(a => ({
     AgentId: a.id,
@@ -186,7 +186,7 @@ router.get('/api/v1/enquiry-agents', parseAuth, async (req, res) => {
   })));
 });
 
-router.post('/api/v1/enquiry-agents', parseAuth, async (req, res) => {
+router.post('/api/v1/enquiry-agents', requireAuth, async (req, res) => {
   const b = req.body || {};
   const row = await queryOne(
     `INSERT INTO crm_enquiry_agents (campus_id, employee_id, name, employee_code, is_caller, is_counsellor) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
@@ -195,13 +195,13 @@ router.post('/api/v1/enquiry-agents', parseAuth, async (req, res) => {
   res.json({ AgentId: row.id, Id: row.id, Name: row.name, IsCaller: row.is_caller, IsCounsellor: row.is_counsellor });
 });
 
-router.delete('/api/v1/enquiry-agents/:id', async (req, res) => {
+router.delete('/api/v1/enquiry-agents/:id', requireAuth, async (req, res) => {
   await query(`UPDATE crm_enquiry_agents SET is_deleted = true WHERE id = $1`, [req.params.id]);
   res.json({ success: true });
 });
 
 // Stats & Dashboard
-router.get('/api/v1/enquiry/stats', parseAuth, async (req, res) => {
+router.get('/api/v1/enquiry/stats', requireAuth, async (req, res) => {
   const total = await queryOne(`SELECT COUNT(*)::int AS cnt FROM crm_enquiries WHERE campus_id = $1`, [req.auth.CampusId]);
   const won = await queryOne(`SELECT COUNT(*)::int AS cnt FROM crm_enquiries WHERE campus_id = $1 AND status = 'Won'`, [req.auth.CampusId]);
   const lost = await queryOne(`SELECT COUNT(*)::int AS cnt FROM crm_enquiries WHERE campus_id = $1 AND status = 'Lost'`, [req.auth.CampusId]);
@@ -218,7 +218,7 @@ router.get('/api/v1/enquiry/stats', parseAuth, async (req, res) => {
   });
 });
 
-router.get('/api/v1/enquiry/dashboard-data', parseAuth, async (req, res) => {
+router.get('/api/v1/enquiry/dashboard-data', requireAuth, async (req, res) => {
   const total = await queryOne(`SELECT COUNT(*)::int AS cnt FROM crm_enquiries WHERE campus_id = $1`, [req.auth.CampusId]);
   const won = await queryOne(`SELECT COUNT(*)::int AS cnt FROM crm_enquiries WHERE campus_id = $1 AND status = 'Won'`, [req.auth.CampusId]);
   const pendingFu = await queryOne(`SELECT COUNT(*)::int AS cnt FROM crm_enquiry_followups WHERE campus_id = $1 AND is_completed = false`, [req.auth.CampusId]);
@@ -252,7 +252,7 @@ router.get('/api/v1/enquiry/dashboard-data', parseAuth, async (req, res) => {
 });
 
 // POST /api/v1/enquiry/search (Returns RAW ARRAY matching Swagger!)
-router.post('/api/v1/enquiry/search', parseAuth, async (req, res) => {
+router.post('/api/v1/enquiry/search', requireAuth, async (req, res) => {
   const search = (req.body?.SearchText || req.body?.Keyword || req.body?.FreeText || '').trim();
   const stageId = req.body?.StageId || null;
   const where = ['e.campus_id = $1'];
@@ -277,12 +277,12 @@ router.post('/api/v1/enquiry/search', parseAuth, async (req, res) => {
   res.json(rows.rows.map(formatEnquiryVM));
 });
 
-router.get('/api/v1/enquiry/admission', parseAuth, async (req, res) => {
+router.get('/api/v1/enquiry/admission', requireAuth, async (req, res) => {
   const rows = await query(`SELECT * FROM crm_enquiries WHERE campus_id = $1 ORDER BY created_at DESC LIMIT 50`, [req.auth.CampusId]);
   res.json(rows.rows.map(formatEnquiryVM));
 });
 
-router.get('/api/v1/enquiry/:id', parseAuth, async (req, res) => {
+router.get('/api/v1/enquiry/:id', requireAuth, async (req, res) => {
   const row = await queryOne(
     `SELECT e.*, s.name AS stage_name, s.color_code AS stage_color, s.sla_hours AS stage_sla
      FROM crm_enquiries e LEFT JOIN crm_admission_stages s ON s.id = e.stage_id WHERE e.id = $1`,
@@ -302,14 +302,14 @@ router.get('/api/v1/enquiry/:id', parseAuth, async (req, res) => {
   });
 });
 
-router.get('/api/v1/enquiry/:id/stage-history', async (req, res) => res.json([]));
-router.get('/api/v1/enquiry/:id/documents', async (req, res) => res.json([]));
-router.get('/api/v1/enquiry/:id/payments', async (req, res) => {
+router.get('/api/v1/enquiry/:id/stage-history', requireAuth, async (req, res) => res.json([]));
+router.get('/api/v1/enquiry/:id/documents', requireAuth, async (req, res) => res.json([]));
+router.get('/api/v1/enquiry/:id/payments', requireAuth, async (req, res) => {
   const rows = await query(`SELECT * FROM crm_enquiry_payments WHERE enquiry_id = $1 ORDER BY created_at DESC`, [req.params.id]);
   res.json(rows.rows.map(p => ({ Id: p.id, DemandNumber: p.demand_number, ReceiptNumber: p.receipt_number, Category: p.category, Amount: Number(p.amount), Status: p.status, PaymentMode: p.payment_mode })));
 });
 
-router.post('/api/v1/enquiry', parseAuth, async (req, res) => {
+router.post('/api/v1/enquiry', requireAuth, async (req, res) => {
   const b = req.body || {};
   const fullName = b.FullName || b.StudentName || [b.FirstName, b.MiddleName, b.LastName].filter(Boolean).join(' ') || 'Unnamed Lead';
   const defStage = b.StageId || (await queryOne(`SELECT id FROM crm_admission_stages WHERE campus_id = $1 ORDER BY is_default DESC, sequence_order ASC LIMIT 1`, [req.auth.CampusId]))?.id;
@@ -332,7 +332,7 @@ router.post('/api/v1/enquiry', parseAuth, async (req, res) => {
   res.json(formatEnquiryVM(row));
 });
 
-router.put('/api/v1/enquiry', parseAuth, async (req, res) => {
+router.put('/api/v1/enquiry', requireAuth, async (req, res) => {
   const b = req.body || {};
   const fullName = b.FullName || b.StudentName || [b.FirstName, b.MiddleName, b.LastName].filter(Boolean).join(' ') || null;
   const row = await queryOne(
@@ -346,12 +346,12 @@ router.put('/api/v1/enquiry', parseAuth, async (req, res) => {
   res.json(row ? formatEnquiryVM(row) : { success: true });
 });
 
-router.delete('/api/v1/enquiry/:id', async (req, res) => {
+router.delete('/api/v1/enquiry/:id', requireAuth, async (req, res) => {
   await query(`DELETE FROM crm_enquiries WHERE id = $1`, [req.params.id]);
   res.json({ success: true });
 });
 
-router.put('/api/v1/enquiry/:id/stage/:stageId', parseAuth, async (req, res) => {
+router.put('/api/v1/enquiry/:id/stage/:stageId', requireAuth, async (req, res) => {
   const st = await queryOne(`SELECT * FROM crm_admission_stages WHERE id = $1`, [req.params.stageId]);
   const newStatus = st?.is_terminal_won ? 'Won' : st?.is_terminal_lost ? 'Lost' : 'Open';
   const row = await queryOne(
@@ -366,7 +366,7 @@ router.put('/api/v1/enquiry/:id/stage/:stageId', parseAuth, async (req, res) => 
   res.json(row ? formatEnquiryVM({ ...row, stage_name: st?.name }) : { success: true });
 });
 
-router.post('/api/v1/enquiry/reorder', async (req, res) => {
+router.post('/api/v1/enquiry/reorder', requireAuth, async (req, res) => {
   const ids = req.body?.EnquiryIds || [];
   for (let i = 0; i < ids.length; i++) {
     await query(`UPDATE crm_enquiries SET sort_order = $2 WHERE id = $1`, [ids[i], i + 1]);
@@ -374,7 +374,7 @@ router.post('/api/v1/enquiry/reorder', async (req, res) => {
   res.json({ success: true });
 });
 
-router.post('/api/v1/enquiry/followup', parseAuth, async (req, res) => {
+router.post('/api/v1/enquiry/followup', requireAuth, async (req, res) => {
   const b = req.body || {};
   const row = await queryOne(
     `INSERT INTO crm_enquiry_followups (campus_id, enquiry_id, activity_type, channel, description, next_followup_date, created_by_name)
@@ -384,7 +384,7 @@ router.post('/api/v1/enquiry/followup', parseAuth, async (req, res) => {
   res.json({ Id: row.id, EnquiryId: row.enquiry_id, Description: row.description, CreatedOn: row.created_at });
 });
 
-router.post('/api/v1/enquiry/:id/quick-note', parseAuth, async (req, res) => {
+router.post('/api/v1/enquiry/:id/quick-note', requireAuth, async (req, res) => {
   const note = req.body?.Note || req.body?.Remarks || '';
   const row = await queryOne(
     `INSERT INTO crm_enquiry_followups (campus_id, enquiry_id, activity_type, channel, description, created_by_name)
@@ -394,7 +394,7 @@ router.post('/api/v1/enquiry/:id/quick-note', parseAuth, async (req, res) => {
   res.json({ Id: row.id, Description: row.description });
 });
 
-router.post('/api/v1/enquiry/:id/generate-offer', parseAuth, async (req, res) => {
+router.post('/api/v1/enquiry/:id/generate-offer', requireAuth, async (req, res) => {
   const b = req.body || {};
   const row = await queryOne(
     `INSERT INTO crm_enquiry_offers (campus_id, enquiry_id, offer_number, seat_lock_amount, scholarship_percent, expiry_date, remarks)
@@ -404,19 +404,19 @@ router.post('/api/v1/enquiry/:id/generate-offer', parseAuth, async (req, res) =>
   res.json({ Id: row.id, OfferNumber: row.offer_number, Status: row.status, SeatLockAmount: Number(row.seat_lock_amount) });
 });
 
-router.post('/api/v1/enquiry/:id/email-offer', parseAuth, async (req, res) => {
+router.post('/api/v1/enquiry/:id/email-offer', requireAuth, async (req, res) => {
   const enq = await queryOne(`SELECT * FROM crm_enquiries WHERE id = $1`, [req.params.id]);
   if (!enq?.email) return res.status(400).json({ message: 'Lead has no email address' });
   const out = await emailService.sendEmail({
     to: enq.email,
     subject: `Admission Offer — ${enq.student_name} (${enq.course_name || 'Campus'})`,
-    htmlBody: `<p>Dear ${enq.student_name},</p><p>Congratulations! Your provisional admission offer is ready at Classegy Own Campus.</p>`,
+    htmlBody: `<p>Dear ${enq.student_name},</p><p>Congratulations! Your provisional admission offer is ready at Teckausigy Campus.</p>`,
     campusId: req.auth.CampusId
   });
   res.json({ success: true, ...out });
 });
 
-router.post('/api/v1/enquiry/request-payment', parseAuth, async (req, res) => {
+router.post('/api/v1/enquiry/request-payment', requireAuth, async (req, res) => {
   const b = req.body || {};
   const enq = await queryOne(`SELECT * FROM crm_enquiries WHERE id = $1`, [b.EnquiryId]);
   const demandNo = `DEMAND-${Date.now()}`;
@@ -440,7 +440,7 @@ router.post('/api/v1/enquiry/request-payment', parseAuth, async (req, res) => {
   });
 });
 
-router.post('/api/v1/enquiry/:id/convert-to-student', parseAuth, async (req, res) => {
+router.post('/api/v1/enquiry/:id/convert-to-student', requireAuth, async (req, res) => {
   const enq = await queryOne(`SELECT * FROM crm_enquiries WHERE id = $1`, [req.params.id]);
   if (!enq) return res.status(404).json({ message: 'Enquiry not found' });
   const parts = (enq.student_name || 'Student').trim().split(/\s+/);
@@ -457,12 +457,12 @@ router.post('/api/v1/enquiry/:id/convert-to-student', parseAuth, async (req, res
   res.json({ success: true, StudentEnrollmentId: st.id, EnrollmentNo: eno });
 });
 
-router.get('/api/v1/crm-course-documents', parseAuth, async (req, res) => {
+router.get('/api/v1/crm-course-documents', requireAuth, async (req, res) => {
   const rows = await query(`SELECT id, name, code FROM courses WHERE campus_id = $1 ORDER BY sequence_order`, [req.auth.CampusId]);
   res.json(rows.rows.map(c => ({ CourseId: c.id, CourseName: c.name, CourseCode: c.code, TotalDocuments: 0, MandatoryDocuments: 0 })));
 });
 
-router.get('/api/v1/crm-webhook', parseAuth, async (req, res) => {
+router.get('/api/v1/crm-webhook', requireAuth, async (req, res) => {
   const row = await queryOne(`SELECT * FROM crm_webhook_configs WHERE campus_id = $1 LIMIT 1`, [req.auth.CampusId]);
   const key = row?.api_key || config.crmWebhookApiKey;
   const providers = ['shiksha', 'meta', 'justdial', 'google', 'generic', 'collegedunia', 'collegedekho'].map(p => ({

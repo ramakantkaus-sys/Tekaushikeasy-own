@@ -7,20 +7,28 @@ module.exports = {
   port: Number(process.env.PORT || 8080),
   nodeEnv: process.env.NODE_ENV || 'development',
   appBaseUrl: (process.env.APP_BASE_URL || 'http://localhost:8080').replace(/\/$/, ''),
-  jwtSecret: process.env.JWT_SECRET || 'classegy-local-jwt-secret',
-  jwtExpiresIn: Number(process.env.JWT_EXPIRES_IN || 600),
+  jwtSecret: process.env.JWT_SECRET || 'teckausigy-local-jwt-secret',
+  jwtExpiresIn: Number(process.env.JWT_EXPIRES_IN || 86400),
   refreshTokenDays: Number(process.env.REFRESH_TOKEN_EXPIRES_DAYS || 7),
   crmWebhookApiKey: process.env.CRM_WEBHOOK_API_KEY || 'local_crm_webhook_key',
 
-  pg: {
-    host: process.env.PGHOST || '127.0.0.1',
-    port: Number(process.env.PGPORT || 5433),
-    database: process.env.PGDATABASE || 'classegy_own',
-    user: process.env.PGUSER || 'classegy_admin',
-    password: process.env.PGPASSWORD || '',
-    max: 20,
-    idleTimeoutMillis: 30000
-  },
+  pg: process.env.DATABASE_URL
+    ? {
+        connectionString: process.env.DATABASE_URL,
+        ssl: process.env.PGSSL === 'false' ? false : { rejectUnauthorized: false },
+        max: 20,
+        idleTimeoutMillis: 30000
+      }
+    : {
+        host: process.env.PGHOST || '127.0.0.1',
+        port: Number(process.env.PGPORT || 5433),
+        database: process.env.PGDATABASE || 'teckausigy_own',
+        user: process.env.PGUSER || 'classegy_admin',
+        password: process.env.PGPASSWORD || '',
+        ssl: process.env.PGSSL === 'true' ? { rejectUnauthorized: false } : false,
+        max: 20,
+        idleTimeoutMillis: 30000
+      },
 
   ai: {
     groqApiKey: (process.env.GROQ_API_KEY || '').trim(),
@@ -32,7 +40,7 @@ module.exports = {
     keyId: (process.env.RAZORPAY_KEY_ID || '').trim(),
     keySecret: (process.env.RAZORPAY_KEY_SECRET || '').trim(),
     webhookSecret: (process.env.RAZORPAY_WEBHOOK_SECRET || 'local_webhook_secret').trim(),
-    merchantName: (process.env.RAZORPAY_MERCHANT_NAME || 'Classegy Own Campus').trim()
+    merchantName: (process.env.RAZORPAY_MERCHANT_NAME || 'Teckausigy Campus').trim()
   },
 
   firebase: {
@@ -44,6 +52,7 @@ module.exports = {
     messagingSenderId: (process.env.FIREBASE_MESSAGING_SENDER_ID || '').trim(),
     appId: (process.env.FIREBASE_APP_ID || '').trim(),
     vapidKey: (process.env.FIREBASE_VAPID_KEY || '').trim(),
+    serviceAccountJson: (process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '').trim(),
     serviceAccountPath: path.resolve(__dirname, '../..', process.env.FIREBASE_SERVICE_ACCOUNT_PATH || './config/firebase-service-account.json')
   },
 
@@ -53,7 +62,7 @@ module.exports = {
     secure: String(process.env.SMTP_SECURE || 'false') === 'true',
     user: (process.env.SMTP_USER || '').trim(),
     pass: (process.env.SMTP_PASS || '').trim(),
-    fromName: (process.env.SMTP_FROM_NAME || 'Classegy Campus').trim(),
+    fromName: (process.env.SMTP_FROM_NAME || 'Teckausigy Campus').trim(),
     fromEmail: (process.env.SMTP_FROM_EMAIL || process.env.SMTP_USER || '').trim()
   },
 
@@ -61,7 +70,7 @@ module.exports = {
     wabaId: (process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || '').trim(),
     phoneNumberId: (process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim(),
     accessToken: (process.env.WHATSAPP_ACCESS_TOKEN || '').trim(),
-    verifyToken: (process.env.WHATSAPP_VERIFY_TOKEN || 'verify_token').trim(),
+    verifyToken: (process.env.WHATSAPP_VERIFY_TOKEN || 'teckausigy_wa_verify').trim(),
     apiVersion: (process.env.WHATSAPP_API_VERSION || 'v25.0').trim()
   },
 

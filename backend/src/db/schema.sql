@@ -1,5 +1,5 @@
 -- ==============================================================================
--- CLASSEGY OWN — COMPLETE POSTGRESQL 18 SCHEMA
+-- TECKAUSIGY — COMPLETE POSTGRESQL 18 SCHEMA
 -- ==============================================================================
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS app_users (
   active_persona INT DEFAULT 1,
   gender VARCHAR(16) DEFAULT 'Male',
   thumbnail_url TEXT,
-  app_config JSONB DEFAULT '{"Theme":"Classic-blue","Mode":"Light","DateTimeFormatName":null,"NavLayout":"sidebar","SidebarState":"expanded"}'::jsonb,
+  app_config JSONB DEFAULT '{"Theme":"teckausigy","Mode":"Light","DateTimeFormatName":null,"NavLayout":"sidebar","SidebarState":"expanded"}'::jsonb,
   is_active BOOLEAN DEFAULT TRUE,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -90,7 +90,84 @@ CREATE TABLE IF NOT EXISTS qr_auth_sessions (
   session_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   status VARCHAR(32) DEFAULT 'Pending', -- Pending, Scanned, Authorized, Expired
   authorized_user_id UUID,
+  device_info TEXT,
   expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS otp_requests (
+  guid UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES app_users(id) ON DELETE CASCADE,
+  target VARCHAR(255) NOT NULL,
+  channel VARCHAR(16) DEFAULT 'Email',
+  purpose VARCHAR(32) DEFAULT 'login', -- login, reset_password, signup
+  otp_hash TEXT NOT NULL,
+  attempts INT DEFAULT 0,
+  used BOOLEAN DEFAULT FALSE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS revoked_tokens (
+  jti VARCHAR(64) PRIMARY KEY,
+  user_id UUID,
+  expires_at TIMESTAMPTZ NOT NULL,
+  revoked_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS auth_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  campus_id UUID,
+  user_id UUID,
+  username VARCHAR(128),
+  user_type VARCHAR(32) DEFAULT 'Staff',
+  login_type VARCHAR(32) DEFAULT 'Password', -- Password, OTP, QRCode, RefreshToken, PasswordReset, Logout, Signup
+  device_platform VARCHAR(64) DEFAULT 'Web',
+  ip_address VARCHAR(64),
+  status VARCHAR(32) DEFAULT 'Success', -- Success, Failed
+  failure_reason TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS user_devices (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES app_users(id) ON DELETE CASCADE,
+  user_type VARCHAR(32) DEFAULT 'Staff',
+  device_name VARCHAR(128) DEFAULT 'Web Browser',
+  os VARCHAR(64) DEFAULT 'Windows',
+  platform VARCHAR(64) DEFAULT 'Web',
+  location VARCHAR(128) DEFAULT 'Self-Hosted Campus',
+  is_trusted BOOLEAN DEFAULT TRUE,
+  is_active BOOLEAN DEFAULT TRUE,
+  is_current BOOLEAN DEFAULT TRUE,
+  last_active TIMESTAMPTZ DEFAULT NOW(),
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS campus_events (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  campus_id UUID REFERENCES campuses(id) ON DELETE CASCADE,
+  title VARCHAR(255) NOT NULL,
+  description TEXT,
+  start_date DATE NOT NULL,
+  end_date DATE NOT NULL,
+  start_time VARCHAR(16) DEFAULT '09:00',
+  end_time VARCHAR(16) DEFAULT '13:00',
+  event_type VARCHAR(64) DEFAULT 'Academic',
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS visitors (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  campus_id UUID REFERENCES campuses(id) ON DELETE CASCADE,
+  visitor_name VARCHAR(255) NOT NULL,
+  mobile VARCHAR(32),
+  purpose VARCHAR(255),
+  host_employee_id UUID,
+  host_user_id UUID,
+  approval_status VARCHAR(32) DEFAULT 'Pending',
+  check_in_at TIMESTAMPTZ,
+  check_out_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -581,3 +658,8 @@ CREATE INDEX IF NOT EXISTS idx_generic_entities_type ON generic_entities (entity
 CREATE INDEX IF NOT EXISTS idx_crm_enquiries_campus ON crm_enquiries (campus_id, stage_id);
 CREATE INDEX IF NOT EXISTS idx_students_campus ON students (campus_id, course_id, batch_id);
 CREATE INDEX IF NOT EXISTS idx_fee_installments_student ON fee_installments (student_id, status);
+CREATE INDEX IF NOT EXISTS idx_auth_logs_created ON auth_logs (campus_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_otp_requests_target ON otp_requests (target, expires_at DESC);
+ALTER TABLE qr_auth_sessions ADD COLUMN IF NOT EXISTS device_info TEXT;
+ALTER TABLE qr_auth_sessions ADD COLUMN IF NOT EXISTS branch_code VARCHAR(64);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_emp_att_unique ON employee_attendance (employee_id, attendance_date);

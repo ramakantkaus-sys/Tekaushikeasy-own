@@ -1,7 +1,7 @@
 {
-  "name": "classegy-own-backend",
+  "name": "teckausigy-backend",
   "version": "1.0.0",
-  "description": "Self-hosted backend for Classegy platform running on PostgreSQL + Groq + local/free integrations",
+  "description": "Self-hosted backend for Teckausigy EdTech LMS/ERP/CRM platform running on PostgreSQL + Groq + cloud/local integrations",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",

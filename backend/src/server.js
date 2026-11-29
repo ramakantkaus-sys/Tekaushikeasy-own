@@ -16,6 +16,7 @@ const opsCommsRoutes = require('./routes/opsCommsRoutes');
 const buildSwaggerUniversalRouter = require('./routes/swaggerUniversalRouter');
 
 const FRONTEND_DIR = path.resolve(__dirname, '../../frontend');
+const FRONTEND_COMPILED_DIR = path.resolve(__dirname, '../../frontend-compiled/browser');
 const BUNDLES_DIR = path.join(FRONTEND_DIR, 'bundles');
 const ASSETS_DIR = path.join(FRONTEND_DIR, 'static_assets');
 const I18N_DIR = path.join(ASSETS_DIR, 'i18n');
@@ -26,7 +27,10 @@ async function start() {
 
   const app = express();
   app.use(cors({ origin: '*', methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], allowedHeaders: '*' }));
-  app.use(express.json({ limit: '50mb' }));
+  app.use(express.json({
+    limit: '50mb',
+    verify: (req, res, buf) => { req.rawBody = buf.toString('utf8'); }
+  }));
   app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
   // Compact API logger for debugging any failing endpoints
@@ -48,8 +52,9 @@ async function start() {
   app.get('/health', (req, res) => {
     res.json({
       status: 'ok',
+      platform: 'Teckausigy',
       mode: '100%-self-hosted',
-      database: `postgresql://${config.pg.host}:${config.pg.port}/${config.pg.database}`,
+      database: config.pg.connectionString ? 'managed-postgresql' : `postgresql://${config.pg.host}:${config.pg.port}/${config.pg.database}`,
       storage: config.storage.provider,
       firebase: config.firebase.projectId,
       whatsappPhoneId: config.whatsapp.phoneNumberId,
@@ -86,7 +91,7 @@ async function start() {
     return res.json({});
   });
 
-  // 100% Local Frontend Serving (/app/*) — Zero remote demo.classegy.com calls!
+  // 100% Local Frontend Serving (/app/*) — Zero remote external calls!
   app.use('/tutorials', express.static(path.join(ASSETS_DIR, 'tutorials')));
   app.get(['/app/ngsw-worker.js', '/ngsw-worker.js', '/app/sw.js', '/sw.js'], (req, res) => {
     res.setHeader('Content-Type', 'application/javascript');
@@ -106,6 +111,21 @@ async function start() {
 
   app.get('/', (req, res) => res.redirect(302, '/app/'));
 
+  app.get(['/portal', '/command-center'], (req, res) => {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.sendFile(path.join(FRONTEND_DIR, 'portal.html'));
+  });
+
+  // Clean Raw-Compiled Angular 19 Production Build (/erp/*)
+  if (fs.existsSync(FRONTEND_COMPILED_DIR)) {
+    app.use('/erp', express.static(FRONTEND_COMPILED_DIR));
+    app.get(['/erp', '/erp/*'], (req, res) => {
+      if (path.extname(req.path)) return res.status(404).end();
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.sendFile(path.join(FRONTEND_COMPILED_DIR, 'index.html'));
+    });
+  }
+
   app.get(['/app', '/app/*'], (req, res) => {
     if (path.extname(req.path)) {
       return res.status(404).end();
@@ -120,11 +140,13 @@ async function start() {
   server.listen(config.port, '0.0.0.0', () => {
     console.log('');
     console.log('===============================================================');
-    console.log('  CLASSEGY OWN — 100% SELF-HOSTED PLATFORM ONLINE');
-    console.log(`  App URL:      http://localhost:${config.port}/app/`);
-    console.log(`  CRM Portal:   http://localhost:${config.port}/app/crm`);
-    console.log(`  Login:        admin / admin123`);
-    console.log(`  Database:     PostgreSQL 18 (${config.pg.host}:${config.pg.port}/${config.pg.database})`);
+    console.log('  TECKAUSIGY — 100% SELF-HOSTED PLATFORM ONLINE');
+    console.log(`  App (Patched):   http://localhost:${config.port}/app/`);
+    console.log(`  ERP (Angular19): http://localhost:${config.port}/erp/`);
+    console.log(`  Command Center:  http://localhost:${config.port}/portal`);
+    console.log(`  CRM Portal:      http://localhost:${config.port}/erp/crm`);
+    console.log(`  Logins:       admin/admin123 | teacher/teacher123 | parent/parent123 | student/student123`);
+    console.log(`  Database:     PostgreSQL 18 (${config.pg.connectionString ? 'DATABASE_URL' : `${config.pg.host}:${config.pg.port}/${config.pg.database}`})`);
     console.log(`  Object Store: Cloudflare R2 (${config.storage.bucket})`);
     console.log(`  Firebase:     ${config.firebase.projectId} (${config.firebase.databaseURL})`);
     console.log(`  AI Engine:    Groq (${config.ai.groqModel})`);

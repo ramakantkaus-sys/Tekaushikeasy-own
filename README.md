@@ -1,6 +1,6 @@
-# Classegy Own — 100% Self-Hosted EdTech LMS, ERP & CRM Platform
+# Teckausigy — 100% Self-Hosted EdTech LMS, ERP & CRM Platform
 
-Full self-hosted Node.js + Express + PostgreSQL 18 + SignalR backend paired with the Angular SPA frontend, OpenAPI-driven Universal CRUD Engine (`2,333` operations), and modular external service integrations.
+Full self-hosted Node.js + Express + PostgreSQL 18 + SignalR backend paired with the Angular SPA frontend, OpenAPI-driven Universal CRUD Engine (`2,333` operations), full JWT + OTP + QR + RBAC authentication, and modular external service integrations.
 
 ## Stack & Integrations
 - **Backend:** Node.js + Express (`backend/src/server.js`)

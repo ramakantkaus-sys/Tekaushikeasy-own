@@ -2,19 +2,13 @@ const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const { query, queryOne } = require('../db/pool');
-const { parseAuth } = require('../middleware/auth');
+const { requireAuth } = require('../middleware/auth');
 
 function loadSpecOperations() {
-  const resolveSpec = (name) => {
-    const localPath = path.resolve(__dirname, '../../swagger', name);
-    return fs.existsSync(localPath)
-      ? localPath
-      : path.resolve(__dirname, '../../../../Classegy_REA/swagger', name);
-  };
   const specs = [
-    resolveSpec('web_swagger.json'),
-    resolveSpec('mobile_swagger.json'),
-    resolveSpec('platform_swagger.json')
+    path.resolve(__dirname, '../../swagger/web_swagger.json'),
+    path.resolve(__dirname, '../../swagger/mobile_swagger.json'),
+    path.resolve(__dirname, '../../swagger/platform_swagger.json')
   ];
 
   const ops = [];
@@ -76,7 +70,7 @@ function buildSwaggerUniversalRouter() {
   const { ops, allSchemas } = loadSpecOperations();
   console.log(`[SwaggerUniversalRouter] Loaded ${ops.length} OpenAPI operations across Web/Mobile/Platform specs.`);
 
-  router.all('/api/*', parseAuth, async (req, res) => {
+  router.all('/api/*', requireAuth, async (req, res) => {
     const method = req.method.toUpperCase();
     const pathname = req.path;
     const match = ops.find(o => o.method === method && o.regex.test(pathname));
@@ -103,8 +97,8 @@ function buildSwaggerUniversalRouter() {
       if (method === 'GET') {
         if (idParam && /^[0-9a-f-]{36}$/i.test(idParam) && !isArrayExpected && !isPagedExpected) {
           const row = await queryOne(
-            `SELECT * FROM generic_entities WHERE id = $1 AND entity_type = $2`,
-            [idParam, entityType]
+            `SELECT * FROM generic_entities WHERE id = $1 AND entity_type = $2 AND campus_id = $3`,
+            [idParam, entityType, req.auth.CampusId]
           );
           if (row) return res.json({ Id: row.id, CampusId: row.campus_id, ...row.data, CreatedOn: row.created_at });
           return res.json({ Id: idParam });
@@ -162,8 +156,8 @@ function buildSwaggerUniversalRouter() {
         const targetId = idParam || req.body?.Id || req.body?.id;
         if (targetId && /^[0-9a-f-]{36}$/i.test(targetId)) {
           const row = await queryOne(
-            `UPDATE generic_entities SET data = data || $2::jsonb, updated_at = NOW() WHERE id = $1 RETURNING *`,
-            [targetId, JSON.stringify(req.body || {})]
+            `UPDATE generic_entities SET data = data || $2::jsonb, updated_at = NOW() WHERE id = $1 AND campus_id = $3 RETURNING *`,
+            [targetId, JSON.stringify(req.body || {}), req.auth.CampusId]
           );
           if (row) return res.json({ Id: row.id, ...row.data, success: true });
         }
@@ -172,7 +166,7 @@ function buildSwaggerUniversalRouter() {
 
       if (method === 'DELETE') {
         if (idParam && /^[0-9a-f-]{36}$/i.test(idParam)) {
-          await query(`DELETE FROM generic_entities WHERE id = $1`, [idParam]);
+          await query(`DELETE FROM generic_entities WHERE id = $1 AND campus_id = $2`, [idParam, req.auth.CampusId]);
         }
         return res.json({ success: true });
       }
