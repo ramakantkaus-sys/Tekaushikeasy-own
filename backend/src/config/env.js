@@ -3,6 +3,22 @@ const dotenv = require('dotenv');
 
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
+function parseDatabaseUrl(raw) {
+  const u = new URL(raw);
+  const sslMode = u.searchParams.get('sslmode');
+  const useSsl = process.env.PGSSL === 'false' ? false : sslMode === 'disable' ? false : { rejectUnauthorized: false };
+  return {
+    host: u.hostname,
+    port: Number(u.port || 5432),
+    database: u.pathname.replace(/^\//, '') || 'postgres',
+    user: decodeURIComponent(u.username || ''),
+    password: decodeURIComponent(u.password || ''),
+    ssl: useSsl,
+    max: 20,
+    idleTimeoutMillis: 30000
+  };
+}
+
 module.exports = {
   port: Number(process.env.PORT || 8080),
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -13,12 +29,7 @@ module.exports = {
   crmWebhookApiKey: process.env.CRM_WEBHOOK_API_KEY || 'local_crm_webhook_key',
 
   pg: process.env.DATABASE_URL
-    ? {
-        connectionString: process.env.DATABASE_URL,
-        ssl: process.env.PGSSL === 'false' ? false : { rejectUnauthorized: false },
-        max: 20,
-        idleTimeoutMillis: 30000
-      }
+    ? parseDatabaseUrl(process.env.DATABASE_URL)
     : {
         host: process.env.PGHOST || '127.0.0.1',
         port: Number(process.env.PGPORT || 5433),
