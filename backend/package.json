@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "Self-hosted backend for Teckausigy EdTech LMS/ERP/CRM platform running on PostgreSQL + Groq + cloud/local integrations",
   "main": "src/server.js",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js"

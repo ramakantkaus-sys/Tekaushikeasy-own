@@ -1,0 +1,14 @@
+.git/
+node_modules/
+**/node_modules/
+.env
+*.env
+backend/.env
+backend/config/firebase-service-account.json
+*firebase-adminsdk*.json
+backend/uploads/
+database/pgdata/
+*.log
+.angular/
+frontend-raw/.angular/
+frontend-raw/dist/
