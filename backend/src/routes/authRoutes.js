@@ -13,6 +13,7 @@ const {
 const emailService = require('../integrations/emailService');
 const smsService = require('../integrations/smsService');
 const chategyHub = require('../realtime/chategyHub');
+const { authLimiter } = require('../middleware/rateLimit');
 
 const router = express.Router();
 
@@ -71,7 +72,7 @@ async function findUserByIdentifier(identifier) {
 }
 
 // POST /api/v1/auth (Password, OTP, RefreshToken)
-router.post('/api/v1/auth', async (req, res) => {
+router.post('/api/v1/auth', authLimiter, async (req, res) => {
   try {
     const { GrantType = 'password', Username, Password, RefreshToken, Guid } = req.body || {};
     const grant = String(GrantType || 'password').toLowerCase();
@@ -178,7 +179,7 @@ router.post('/api/v1/auth/logout', async (req, res) => {
 });
 
 // POST /api/v1/auth/get-otp (Login OTP)
-router.post('/api/v1/auth/get-otp', async (req, res) => {
+router.post('/api/v1/auth/get-otp', authLimiter, async (req, res) => {
   try {
     const identifier = req.body?.Username || req.body?.Mobile || req.body?.Email || '';
     const user = await findUserByIdentifier(identifier);
@@ -216,7 +217,7 @@ router.post('/api/v1/auth/get-otp', async (req, res) => {
 });
 
 // POST /api/v1/auth/reset-password/get-otp
-router.post('/api/v1/auth/reset-password/get-otp', async (req, res) => {
+router.post('/api/v1/auth/reset-password/get-otp', authLimiter, async (req, res) => {
   try {
     const identifier = req.body?.UserName || req.body?.Username || req.body?.Email || '';
     const user = await findUserByIdentifier(identifier);
@@ -651,7 +652,7 @@ router.delete('/api/v1/system-user-device/:deviceId', requireAuth, async (req, r
 });
 
 // Platform Auth compatibility
-router.post('/api/v1/platform/auth/login', async (req, res) => {
+router.post('/api/v1/platform/auth/login', authLimiter, async (req, res) => {
   const user = await findUserByIdentifier(req.body?.EmailOrUsername);
   if (!user || !user.is_active || !(await bcrypt.compare(req.body?.Password || '', user.password_hash))) {
     return res.status(401).json({ message: 'Invalid credentials' });

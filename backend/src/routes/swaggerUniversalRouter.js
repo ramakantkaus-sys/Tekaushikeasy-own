@@ -75,6 +75,13 @@ function buildSwaggerUniversalRouter() {
     const pathname = req.path;
     const match = ops.find(o => o.method === method && o.regex.test(pathname));
 
+    // Only allow Staff / SuperAdmin to execute fallback writes or non-search mutations
+    const isStaffOrAdmin = Boolean(req.auth?.IsSuperAdmin || Number(req.auth?.UserType) === 1);
+    const isReadLike = method === 'GET' || (method === 'POST' && /\/(search|filter|list|summary)/i.test(pathname));
+    if (!isReadLike && !isStaffOrAdmin) {
+      return res.status(403).json({ message: 'Forbidden: Staff or Administrator access required for mutations' });
+    }
+
     const entityType = match?.tag || pathname.split('/')[3] || 'GenericEntity';
     const resolvedSchema = resolveSchema(match?.resSchema, allSchemas);
 

@@ -1,6 +1,6 @@
 const express = require('express');
 const { query, queryOne } = require('../db/pool');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, requireStaff } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -34,20 +34,20 @@ async function deleteEntity(campusId, id) {
   return { success: true };
 }
 
-function registerCrud(basePath, entityType) {
+function registerCrud(basePath, entityType, writeGuard = requireStaff) {
   router.get(basePath, requireAuth, async (req, res) => res.json(await listEntity(req.auth.CampusId, entityType)));
   router.post(`${basePath}/search`, requireAuth, async (req, res) => res.json(await listEntity(req.auth.CampusId, entityType)));
-  router.post(basePath, requireAuth, async (req, res) => res.json(await createEntity(req.auth.CampusId, entityType, req.body)));
-  router.put(basePath, requireAuth, async (req, res) => {
+  router.post(basePath, requireAuth, writeGuard, async (req, res) => res.json(await createEntity(req.auth.CampusId, entityType, req.body)));
+  router.put(basePath, requireAuth, writeGuard, async (req, res) => {
     const id = req.body?.Id || req.body?.id;
     const updated = id ? await updateEntity(req.auth.CampusId, id, req.body) : null;
     res.json(updated || { success: true });
   });
-  router.put(`${basePath}/:id`, requireAuth, async (req, res) => {
+  router.put(`${basePath}/:id`, requireAuth, writeGuard, async (req, res) => {
     const updated = await updateEntity(req.auth.CampusId, req.params.id, req.body);
     res.json(updated || { success: true });
   });
-  router.delete(`${basePath}/:id`, requireAuth, async (req, res) => res.json(await deleteEntity(req.auth.CampusId, req.params.id)));
+  router.delete(`${basePath}/:id`, requireAuth, writeGuard, async (req, res) => res.json(await deleteEntity(req.auth.CampusId, req.params.id)));
 }
 
 // 1. Library Suite
@@ -87,7 +87,7 @@ registerCrud('/api/v1/tc', 'TransferCertificate');
 // 7. Student Lifecycle: Houses, Promotions & Releases
 registerCrud('/api/v1/house', 'StudentHouse');
 registerCrud('/api/v1/student-releases', 'StudentRelease');
-router.post('/api/v1/batch-student/promote', requireAuth, async (req, res) => {
+router.post('/api/v1/batch-student/promote', requireAuth, requireStaff, async (req, res) => {
   const { StudentIds = [], TargetCourseId, TargetBatchId } = req.body || {};
   let updated = 0;
   for (const sid of StudentIds) {
@@ -120,7 +120,7 @@ router.get('/api/v1/voucher', requireAuth, async (req, res) => {
   })));
 });
 
-router.post('/api/v1/voucher', requireAuth, async (req, res) => {
+router.post('/api/v1/voucher', requireAuth, requireStaff, async (req, res) => {
   const b = req.body || {};
   const vno = b.VoucherNo || `VCH-${Date.now().toString().slice(-6)}`;
   const row = await queryOne(
@@ -140,7 +140,7 @@ router.post('/api/v1/visitors/search', requireAuth, async (req, res) => {
   })));
 });
 
-router.post('/api/v1/visitors/check-in', requireAuth, async (req, res) => {
+router.post('/api/v1/visitors/check-in', requireAuth, requireStaff, async (req, res) => {
   const b = req.body || {};
   const row = await queryOne(
     `INSERT INTO visitors (campus_id, visitor_name, mobile, purpose, host_user_id, approval_status, check_in_at)
@@ -150,7 +150,7 @@ router.post('/api/v1/visitors/check-in', requireAuth, async (req, res) => {
   res.json({ Id: row.id, VisitorName: row.visitor_name, Mobile: row.mobile, Purpose: row.purpose, ApprovalStatus: row.approval_status, CheckInAt: row.check_in_at });
 });
 
-router.post('/api/v1/visitors/check-out/:id', requireAuth, async (req, res) => {
+router.post('/api/v1/visitors/check-out/:id', requireAuth, requireStaff, async (req, res) => {
   const row = await queryOne(`UPDATE visitors SET check_out_at = NOW() WHERE id = $1 AND campus_id = $2 RETURNING *`, [req.params.id, req.auth.CampusId]);
   res.json({ success: true, CheckOutAt: row?.check_out_at });
 });
@@ -167,7 +167,7 @@ router.get('/api/v1/cms/event', requireAuth, async (req, res) => {
   })));
 });
 
-router.post('/api/v1/cms/event', requireAuth, async (req, res) => {
+router.post('/api/v1/cms/event', requireAuth, requireStaff, async (req, res) => {
   const b = req.body || {};
   const row = await queryOne(
     `INSERT INTO campus_events (campus_id, title, description, start_date, end_date, event_type)
@@ -177,7 +177,7 @@ router.post('/api/v1/cms/event', requireAuth, async (req, res) => {
   res.json({ Id: row.id, Title: row.title, Description: row.description, StartDate: String(row.start_date).slice(0, 10), EventType: row.event_type });
 });
 
-router.delete('/api/v1/cms/event/:id', requireAuth, async (req, res) => {
+router.delete('/api/v1/cms/event/:id', requireAuth, requireStaff, async (req, res) => {
   await query(`DELETE FROM campus_events WHERE id = $1 AND campus_id = $2`, [req.params.id, req.auth.CampusId]);
   res.json({ success: true });
 });

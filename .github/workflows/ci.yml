@@ -1,0 +1,80 @@
+name: Kaushikegy / Teckausigy CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  verify-postgresql-erp-and-security:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: classegy_admin
+          POSTGRES_PASSWORD: ci_pg_password_2026
+          POSTGRES_DB: teckausigy_own
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend-raw/package-lock.json
+
+      - name: Install backend & Angular 19 dependencies
+        run: |
+          cd backend && (npm ci || npm install)
+          cd ../frontend-raw && (npm ci || npm install)
+
+      - name: Run Backend Unit Tests (AI-SQL, Traversal, RBAC, Signatures, Rate Limit)
+        run: cd backend && npm run test:unit
+
+      - name: Build Angular 19 Production Bundle (/erp/)
+        run: cd frontend-raw && npm run build
+
+      - name: Copy Angular 19 Compiled Output to frontend-compiled
+        run: |
+          rm -rf frontend-compiled
+          mkdir -p frontend-compiled
+          cp -r frontend-raw/dist/teckausigy-angular/browser frontend-compiled/browser || true
+
+      - name: Boot Express + PostgreSQL 16 & Run Security/IDOR/Load Suite
+        env:
+          PORT: 8080
+          NODE_ENV: test
+          JWT_SECRET: ci_verified_jwt_secret_change_in_prod
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGDATABASE: teckausigy_own
+          PGUSER: classegy_admin
+          PGPASSWORD: ci_pg_password_2026
+          RAZORPAY_WEBHOOK_SECRET: ci_rzp_webhook_secret
+        run: |
+          cd backend
+          npm run seed
+          node src/server.js &
+          SERVER_PID=$!
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/readyz; then break; fi
+            sleep 1
+          done
+          npm run test:api
+          npm run test:load
+          kill $SERVER_PID || true

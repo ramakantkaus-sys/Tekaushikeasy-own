@@ -48,9 +48,9 @@ async function buildUserContext(userId, overrideCampusId = null) {
     ? await query(`SELECT id, code, name, logo, is_default FROM campuses WHERE organization_id = $1 ORDER BY is_default DESC, name ASC`, [user.organization_id])
     : await query(`SELECT id, code, name, logo, is_default FROM campuses WHERE id = $1`, [campus.id]);
 
-  const activePersonaInt = user.user_type === 'Parent' ? 2 : (user.active_persona || 1);
-  const activePersonaStr = activePersonaInt === 2 ? 'Parent' : 'Staff';
-  const effectiveUserType = activePersonaInt === 2 ? 'Parent' : (user.user_type || 'Staff');
+  const activePersonaInt = user.user_type === 'Parent' ? 2 : user.user_type === 'Student' || user.user_type === 'ExternalStudent' ? 4 : (user.active_persona || 1);
+  const activePersonaStr = activePersonaInt === 2 ? 'Parent' : activePersonaInt === 4 ? 'Student' : 'Staff';
+  const effectiveUserType = activePersonaInt === 2 ? 'Parent' : activePersonaInt === 4 ? (user.user_type || 'Student') : (user.user_type || 'Staff');
 
   const userDataJwt = {
     OrganizationCode: user.org_code || 'DPS',
@@ -64,7 +64,7 @@ async function buildUserContext(userId, overrideCampusId = null) {
     OrganizationId: user.organization_id,
     AcademicYearId: ay?.id || '00000000-0000-0000-0000-000000000001',
     AcademicYear: ay?.name || '2026-2027',
-    UserType: effectiveUserType === 'ExternalStudent' ? 4 : effectiveUserType === 'Parent' ? 2 : 1,
+    UserType: (effectiveUserType === 'ExternalStudent' || effectiveUserType === 'Student') ? 4 : effectiveUserType === 'Parent' ? 2 : 1,
     CampusType: campus?.campus_type ?? 0,
     IsSuperAdmin: Boolean(user.is_super_admin),
     TimeZone: campus?.timezone || 'Asia/Kolkata',
@@ -158,7 +158,7 @@ async function issueTokenPair(userId, campusId = null) {
 function extractBearerToken(req) {
   const header = req.headers.authorization || '';
   if (header.startsWith('Bearer ')) return header.slice(7).trim();
-  return req.query?.access_token ? String(req.query.access_token).trim() : '';
+  return '';
 }
 
 async function verifyJwtToken(token) {
@@ -203,6 +203,9 @@ async function requireAuth(req, res, next) {
     }
 
     ud.IsSuperAdmin = Boolean(user.is_super_admin);
+    ud.UserTypeStr = user.user_type || 'Staff';
+    if (user.user_type === 'Student' || user.user_type === 'ExternalStudent') ud.UserType = 4;
+    else if (user.user_type === 'Parent') ud.UserType = 2;
     ud._jti = decoded.jti || null;
     ud._exp = decoded.exp || null;
     req.auth = ud;
@@ -212,12 +215,32 @@ async function requireAuth(req, res, next) {
   }
 }
 
-function requireSuperAdminOrAcl(acl) {
+function requireSuperAdminOrAcl(...acls) {
+  const required = acls.flat().filter(Boolean);
   return (req, res, next) => {
     if (!req.auth) return res.status(401).json({ message: 'Unauthorized' });
     if (req.auth.IsSuperAdmin) return next();
-    if (acl && Array.isArray(req.auth.ACLs) && req.auth.ACLs.includes(acl)) return next();
-    return res.status(403).json({ message: `Forbidden: requires ${acl || 'SuperAdmin'} permission` });
+    if (required.length > 0 && Array.isArray(req.auth.ACLs) && required.some((a) => req.auth.ACLs.includes(a))) return next();
+    return res.status(403).json({ message: `Forbidden: requires ${required.join(' or ') || 'SuperAdmin'} permission` });
+  };
+}
+
+function requireStaff(req, res, next) {
+  if (!req.auth) return res.status(401).json({ message: 'Unauthorized' });
+  if (req.auth.IsSuperAdmin) return next();
+  if (Number(req.auth.UserType) === 1 && !['Student', 'ExternalStudent', 'Parent'].includes(req.auth.UserTypeStr)) return next();
+  return res.status(403).json({ message: 'Forbidden: Staff or Administrator access required' });
+}
+
+function requireSelfOrStaff(paramKey = 'studentId') {
+  return (req, res, next) => {
+    if (!req.auth) return res.status(401).json({ message: 'Unauthorized' });
+    if (req.auth.IsSuperAdmin || Number(req.auth.UserType) === 1) return next();
+    const target = String(req.params[paramKey] || '');
+    if (target && req.auth.StudentEnrollmentId && String(req.auth.StudentEnrollmentId) === target) {
+      return next();
+    }
+    return res.status(403).json({ message: 'Forbidden: You may only access your own student records' });
   };
 }
 
@@ -227,5 +250,7 @@ module.exports = {
   extractBearerToken,
   verifyJwtToken,
   requireAuth,
-  requireSuperAdminOrAcl
+  requireSuperAdminOrAcl,
+  requireStaff,
+  requireSelfOrStaff
 };

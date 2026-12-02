@@ -2,9 +2,10 @@ const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const { query, queryOne } = require('../db/pool');
-const { requireAuth, requireSuperAdminOrAcl } = require('../middleware/auth');
+const { requireAuth, requireSuperAdminOrAcl, requireStaff } = require('../middleware/auth');
 const emailService = require('../integrations/emailService');
 const config = require('../config/env');
+const { resolveSafeStoragePath } = require('../utils/security');
 
 const router = express.Router();
 
@@ -301,19 +302,20 @@ router.post('/api/v1/server/test-email', requireAuth, requireSuperAdminOrAcl(), 
   }
 });
 
-// Local storage helper fallback (protected)
-router.put('/api/v1/storage/local-put/:key', requireAuth, express.raw({ type: '*/*', limit: '250mb' }), (req, res) => {
-  const dest = path.resolve(config.storage.localDir, decodeURIComponent(req.params.key));
-  if (!dest.startsWith(path.resolve(config.storage.localDir))) return res.status(403).end();
+// Local storage helper fallback (protected: path traversal guarded & staff-only writes)
+router.put('/api/v1/storage/local-put/:key', requireAuth, requireStaff, express.raw({ type: '*/*', limit: '25mb' }), (req, res) => {
+  const dest = resolveSafeStoragePath(config.storage.localDir, req.params.key);
+  if (!dest) return res.status(403).json({ message: 'Forbidden storage path' });
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(dest, req.body);
   res.status(200).json({ ok: true });
 });
 
 router.get('/api/v1/storage/local/:key', requireAuth, (req, res) => {
-  const dest = path.resolve(config.storage.localDir, decodeURIComponent(req.params.key));
-  if (!dest.startsWith(path.resolve(config.storage.localDir))) return res.status(403).end();
+  const dest = resolveSafeStoragePath(config.storage.localDir, req.params.key);
+  if (!dest) return res.status(403).json({ message: 'Forbidden storage path' });
   if (!fs.existsSync(dest)) return res.status(404).end();
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   res.sendFile(dest);
 });
 

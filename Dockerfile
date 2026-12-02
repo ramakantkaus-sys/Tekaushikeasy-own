@@ -11,13 +11,17 @@ COPY backend ./backend
 COPY frontend ./frontend
 COPY frontend-compiled ./frontend-compiled
 
+# Create non-root uploads dir and drop root privileges for container security
+RUN mkdir -p /app/backend/uploads && chown -R node:node /app
+USER node
+
 ENV NODE_ENV=production
 ENV PORT=8080
 
 EXPOSE 8080
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:${PORT}/health || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:${PORT}/readyz || exit 1
 
 WORKDIR /app/backend
 CMD ["node", "src/server.js"]

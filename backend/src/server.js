@@ -1,12 +1,15 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const express = require('express');
 const cors = require('cors');
 
 const config = require('./config/env');
+const { pool, queryOne } = require('./db/pool');
 const { initDatabase } = require('./db/initAndSeed');
 const chategyHub = require('./realtime/chategyHub');
+const { logJson, recordRequestMetric, getMetricsSnapshot } = require('./utils/logger');
 
 const authRoutes = require('./routes/authRoutes');
 const coreUtilityRoutes = require('./routes/coreUtilityRoutes');
@@ -27,40 +30,79 @@ async function start() {
   await initDatabase();
 
   const app = express();
-  app.use(cors({ origin: '*', methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], allowedHeaders: '*' }));
-  app.use(express.json({
-    limit: '50mb',
-    verify: (req, res, buf) => { req.rawBody = buf.toString('utf8'); }
-  }));
-  app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+  app.disable('x-powered-by');
 
-  // Compact API logger for debugging any failing endpoints
+  // Strict security response headers
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https:; font-src 'self' https: data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' ws: wss: https:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
+    );
+    next();
+  });
+
+  app.use(cors({
+    origin(origin, cb) {
+      if (!origin || config.allowedOrigins.has(origin)) return cb(null, true);
+      return cb(new Error('Origin not allowed by CORS'));
+    },
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Campus-Id', 'X-Request-Id', 'X-API-Key', 'x-razorpay-signature', 'Idempotency-Key'],
+    credentials: true
+  }));
+
+  app.use(express.json({
+    limit: '5mb',
+    verify: (req, _res, buf) => { req.rawBody = buf.toString('utf8'); }
+  }));
+  app.use(express.urlencoded({ extended: true, limit: '5mb' }));
+
+  // Request correlation ID & structured latency metrics
   app.use((req, res, next) => {
-    if (req.path.startsWith('/api/') || req.path.startsWith('/hubs/')) {
-      res.on('finish', () => {
-        if (res.statusCode >= 400) {
-          console.warn(`[API ${res.statusCode}] ${req.method} ${req.originalUrl}`);
-        }
-      });
-    }
+    const reqId = req.headers['x-request-id'] || crypto.randomUUID().slice(0, 12);
+    const startMs = process.hrtime.bigint();
+    res.setHeader('X-Request-Id', reqId);
+    res.on('finish', () => {
+      const ms = Number(process.hrtime.bigint() - startMs) / 1e6;
+      recordRequestMetric(res.statusCode, ms);
+      if (res.statusCode >= 500) {
+        logJson('error', 'http_5xx', { reqId, method: req.method, path: req.originalUrl, status: res.statusCode, ms: Math.round(ms) });
+      }
+    });
     next();
   });
 
   // SignalR negotiate endpoint
   chategyHub.registerNegotiateRoute(app);
 
-  // Local health summary endpoint
-  app.get('/health', (req, res) => {
+  // Public health (stripped of internal topology), DB readiness & metrics
+  app.get('/health', (_req, res) => {
     res.json({
       status: 'ok',
       platform: 'Teckausigy',
-      mode: '100%-self-hosted',
-      database: config.pg.connectionString ? 'managed-postgresql' : `postgresql://${config.pg.host}:${config.pg.port}/${config.pg.database}`,
-      storage: config.storage.provider,
-      firebase: config.firebase.projectId,
-      whatsappPhoneId: config.whatsapp.phoneNumberId,
-      aiModel: config.ai.groqModel
+      version: '26.6.5-teckausigy',
+      timestamp: new Date().toISOString()
     });
+  });
+
+  app.get('/readyz', async (_req, res) => {
+    try {
+      const ping = await queryOne('SELECT 1 AS ok');
+      const migs = await queryOne('SELECT COUNT(*)::int AS c FROM schema_migrations').catch(() => ({ c: 0 }));
+      if (!ping || ping.ok !== 1) return res.status(503).json({ ready: false });
+      return res.json({ ready: true, db: 'postgresql', migrations_applied: migs?.c || 0 });
+    } catch {
+      return res.status(503).json({ ready: false, db: 'error' });
+    }
+  });
+
+  app.get('/metrics', (_req, res) => {
+    return res.json(getMetricsSnapshot());
   });
 
   // Core API Modules
@@ -136,8 +178,29 @@ async function start() {
     return res.sendFile(INDEX_HTML);
   });
 
+  // Sanitized global error handler
+  app.use((err, req, res, _next) => {
+    logJson('error', 'unhandled_express_error', { path: req.originalUrl, error: err?.message });
+    if (res.headersSent) return;
+    res.status(err?.status || 500).json({
+      status: 0,
+      message: config.isProd ? 'Internal server error' : (err?.message || 'Internal server error')
+    });
+  });
+
   const server = http.createServer(app);
   chategyHub.attachSignalR(server);
+
+  function gracefulShutdown(signal) {
+    logJson('warn', 'shutdown_initiated', { signal });
+    server.close(async () => {
+      try { await pool.end(); } catch {}
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 5000).unref();
+  }
+  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 
   server.listen(config.port, '0.0.0.0', () => {
     console.log('');

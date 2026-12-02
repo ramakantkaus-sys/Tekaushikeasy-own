@@ -1,12 +1,15 @@
 const express = require('express');
 const { query, queryOne } = require('../db/pool');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, requireStaff } = require('../middleware/auth');
+const { webhookLimiter } = require('../middleware/rateLimit');
+const { safeEqualText } = require('../utils/security');
 const config = require('../config/env');
 const razorpayService = require('../integrations/razorpayService');
 const emailService = require('../integrations/emailService');
 const whatsappService = require('../integrations/whatsappService');
 
 const router = express.Router();
+router.use(['/api/v1/crm-admission-stage', '/api/v1/crm-config', '/api/v1/crm-course-documents', '/api/v1/crm-webhook', '/api/v1/enquiry', '/api/v1/enquiry-agents'], requireAuth, requireStaff);
 
 function splitName(fullName = '') {
   const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
@@ -285,11 +288,11 @@ router.get('/api/v1/enquiry/admission', requireAuth, async (req, res) => {
 router.get('/api/v1/enquiry/:id', requireAuth, async (req, res) => {
   const row = await queryOne(
     `SELECT e.*, s.name AS stage_name, s.color_code AS stage_color, s.sla_hours AS stage_sla
-     FROM crm_enquiries e LEFT JOIN crm_admission_stages s ON s.id = e.stage_id WHERE e.id = $1`,
-    [req.params.id]
+     FROM crm_enquiries e LEFT JOIN crm_admission_stages s ON s.id = e.stage_id WHERE e.id = $1 AND e.campus_id = $2`,
+    [req.params.id, req.auth.CampusId]
   ).catch(() => null);
   if (!row) return res.status(404).json({ message: 'Enquiry not found' });
-  const followups = await query(`SELECT * FROM crm_enquiry_followups WHERE enquiry_id = $1 ORDER BY created_at DESC`, [row.id]);
+  const followups = await query(`SELECT * FROM crm_enquiry_followups WHERE enquiry_id = $1 AND campus_id = $2 ORDER BY created_at DESC`, [row.id, req.auth.CampusId]);
   res.json({
     ...formatEnquiryVM(row),
     ProgramPreferences: [],
@@ -347,17 +350,19 @@ router.put('/api/v1/enquiry', requireAuth, async (req, res) => {
 });
 
 router.delete('/api/v1/enquiry/:id', requireAuth, async (req, res) => {
-  await query(`DELETE FROM crm_enquiries WHERE id = $1`, [req.params.id]);
+  await query(`DELETE FROM crm_enquiries WHERE id = $1 AND campus_id = $2`, [req.params.id, req.auth.CampusId]);
   res.json({ success: true });
 });
 
 router.put('/api/v1/enquiry/:id/stage/:stageId', requireAuth, async (req, res) => {
-  const st = await queryOne(`SELECT * FROM crm_admission_stages WHERE id = $1`, [req.params.stageId]);
-  const newStatus = st?.is_terminal_won ? 'Won' : st?.is_terminal_lost ? 'Lost' : 'Open';
+  const st = await queryOne(`SELECT * FROM crm_admission_stages WHERE id = $1 AND campus_id = $2`, [req.params.stageId, req.auth.CampusId]);
+  if (!st) return res.status(404).json({ message: 'Stage not found' });
+  const newStatus = st.is_terminal_won ? 'Won' : st.is_terminal_lost ? 'Lost' : 'Open';
   const row = await queryOne(
-    `UPDATE crm_enquiries SET stage_id = $2, status = $3, stage_entered_at = NOW(), updated_at = NOW() WHERE id = $1 RETURNING *`,
-    [req.params.id, req.params.stageId, newStatus]
+    `UPDATE crm_enquiries SET stage_id = $2, status = $3, stage_entered_at = NOW(), updated_at = NOW() WHERE id = $1 AND campus_id = $4 RETURNING *`,
+    [req.params.id, req.params.stageId, newStatus, req.auth.CampusId]
   );
+  if (!row) return res.status(404).json({ message: 'Enquiry not found' });
   await query(
     `INSERT INTO crm_enquiry_followups (campus_id, enquiry_id, activity_type, description, created_by_name)
      VALUES ($1, $2, 'StageChanged', $3, $4)`,
@@ -441,7 +446,7 @@ router.post('/api/v1/enquiry/request-payment', requireAuth, async (req, res) => 
 });
 
 router.post('/api/v1/enquiry/:id/convert-to-student', requireAuth, async (req, res) => {
-  const enq = await queryOne(`SELECT * FROM crm_enquiries WHERE id = $1`, [req.params.id]);
+  const enq = await queryOne(`SELECT * FROM crm_enquiries WHERE id = $1 AND campus_id = $2`, [req.params.id, req.auth.CampusId]);
   if (!enq) return res.status(404).json({ message: 'Enquiry not found' });
   const parts = (enq.student_name || 'Student').trim().split(/\s+/);
   const batch = await queryOne(`SELECT id, course_id FROM batches WHERE course_id = $1 LIMIT 1`, [enq.course_id])
@@ -479,9 +484,11 @@ router.get('/api/v1/crm-webhook', requireAuth, async (req, res) => {
   });
 });
 
-router.post('/api/v1/crm/webhooks/lead/:provider', async (req, res) => {
-  const apiKey = req.query.api_key || req.headers['x-api-key'];
-  const cfg = await queryOne(`SELECT * FROM crm_webhook_configs WHERE api_key = $1`, [apiKey]);
+router.post('/api/v1/crm/webhooks/lead/:provider', webhookLimiter, async (req, res) => {
+  const apiKey = String(req.query.api_key || req.headers['x-api-key'] || '').trim();
+  if (!apiKey) return res.status(401).json({ message: 'Missing CRM webhook api_key' });
+  const cfgs = await query(`SELECT * FROM crm_webhook_configs`);
+  const cfg = cfgs.rows.find(c => safeEqualText(c.api_key, apiKey));
   if (!cfg) return res.status(401).json({ message: 'Invalid CRM webhook api_key' });
   const b = req.body || {};
   const name = b.student_name || b.name || b.full_name || b.caller_name || b.candidate_name || 'Webhook Lead';

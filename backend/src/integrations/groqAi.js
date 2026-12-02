@@ -1,7 +1,36 @@
 const Groq = require('groq-sdk');
 const axios = require('axios');
 const config = require('../config/env');
-const { query } = require('../db/pool');
+const { withTransaction } = require('../db/pool');
+
+const ALLOWED_REPORT_TABLES = new Set([
+  'crm_enquiries', 'crm_admission_stages', 'students', 'courses', 'batches',
+  'employees', 'fee_installments', 'payments', 'ledgers', 'lms_courses',
+  'transport_vehicles', 'campus_events'
+]);
+
+function validateSafeAiSql(rawSql) {
+  const sql = String(rawSql || '').replace(/```sql/gi, '').replace(/```/g, '').trim().replace(/;+$/, '');
+  if (!/^select\s+/i.test(sql)) {
+    throw new Error('Rejected non-SELECT SQL from AI');
+  }
+  if (/(--|\/\*|\*\/|;|\binto\b|\bwith\b|\binsert\b|\bupdate\b|\bdelete\b|\bdrop\b|\balter\b|\btruncate\b|\bgrant\b|\brevoke\b|\bcreate\b|\bcopy\b|\bexecute\b|\bcall\b|\bpg_sleep\b|\bpg_read_file\b|\bpg_ls_dir\b|\bdblink\b|\binformation_schema\b|\bpg_catalog\b)/i.test(sql)) {
+    throw new Error('Rejected unsafe SQL construct or blocked PostgreSQL function');
+  }
+  const refs = [...sql.matchAll(/\b(?:from|join)\s+([a-zA-Z0-9_."]+)/gi)].map(m =>
+    m[1].replace(/["`]/g, '').split('.').pop().toLowerCase()
+  );
+  if (refs.length === 0) {
+    throw new Error('AI SQL must reference an allowlisted table');
+  }
+  for (const tbl of refs) {
+    if (!ALLOWED_REPORT_TABLES.has(tbl)) {
+      throw new Error(`Access to table "${tbl}" is blocked in AI Reporting`);
+    }
+  }
+  const bounded = /\blimit\s+\d+/i.test(sql) ? sql : `${sql} LIMIT 100`;
+  return { sql: bounded, tables: [...new Set(refs)] };
+}
 
 let groqClient = null;
 function getGroq() {
@@ -64,23 +93,24 @@ PostgreSQL 18 tables in database teckausigy_own:
 Only generate a single read-only PostgreSQL SELECT query (LIMIT 100 max). Return ONLY raw SQL with no markdown backticks or commentary.
 `.trim();
 
-  let generatedSql = await completeChat([
+  const rawReply = await completeChat([
     { role: 'system', content: schemaSummary },
     { role: 'user', content: `Generate a safe PostgreSQL SELECT query for: ${naturalQuery}` }
   ], { temperature: 0.1 });
 
-  generatedSql = generatedSql.replace(/```sql/gi, '').replace(/```/g, '').trim().replace(/;+$/, '');
-  if (!/^select\s+/i.test(generatedSql) || /\b(insert|update|delete|drop|alter|truncate|grant|revoke|create)\b/i.test(generatedSql)) {
-    throw new Error('Rejected non-read-only SQL from AI');
-  }
+  const validated = validateSafeAiSql(rawReply);
 
-  const res = await query(generatedSql);
-  const selectedTables = [...generatedSql.matchAll(/\b(?:from|join)\s+([a-zA-Z0-9_]+)/gi)].map(m => m[1]);
+  const res = await withTransaction(async (client) => {
+    await client.query('SET TRANSACTION READ ONLY');
+    await client.query("SET LOCAL statement_timeout = '3000ms'");
+    return client.query(validated.sql);
+  });
+
   return {
     Query: naturalQuery,
     ImprovedQuery: naturalQuery,
-    GeneratedSql: generatedSql,
-    SelectedTables: [...new Set(selectedTables)],
+    GeneratedSql: validated.sql,
+    SelectedTables: validated.tables,
     OutputType: 'DynamicList',
     Data: res.rows,
     File: null,
@@ -88,4 +118,4 @@ Only generate a single read-only PostgreSQL SELECT query (LIMIT 100 max). Return
   };
 }
 
-module.exports = { completeChat, doAiText, runAiSqlReport };
+module.exports = { completeChat, doAiText, runAiSqlReport, validateSafeAiSql, ALLOWED_REPORT_TABLES };

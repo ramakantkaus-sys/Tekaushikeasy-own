@@ -1,6 +1,8 @@
 const express = require('express');
-const { query, queryOne } = require('../db/pool');
-const { requireAuth } = require('../middleware/auth');
+const { query, queryOne, withTransaction } = require('../db/pool');
+const { requireAuth, requireStaff, requireSelfOrStaff } = require('../middleware/auth');
+const { webhookLimiter } = require('../middleware/rateLimit');
+const { escapeXml } = require('../utils/security');
 const config = require('../config/env');
 const razorpayService = require('../integrations/razorpayService');
 const emailService = require('../integrations/emailService');
@@ -35,12 +37,12 @@ router.get('/api/v1/course/export', requireAuth, async (req, res) => {
 });
 
 router.get('/api/v1/course/:id', requireAuth, async (req, res) => {
-  const c = await queryOne(`SELECT * FROM courses WHERE id = $1`, [req.params.id]).catch(() => null);
+  const c = await queryOne(`SELECT * FROM courses WHERE id = $1 AND campus_id = $2`, [req.params.id, req.auth.CampusId]).catch(() => null);
   if (!c) return res.status(404).json({ message: 'Course not found' });
   res.json({ Id: c.id, Name: c.name, Code: c.code, Order: c.sequence_order, IsPublished: c.is_active, Description: c.description });
 });
 
-router.post('/api/v1/course', requireAuth, async (req, res) => {
+router.post('/api/v1/course', requireAuth, requireStaff, async (req, res) => {
   const b = req.body || {};
   const row = await queryOne(
     `INSERT INTO courses (campus_id, name, code, sequence_order, description) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
@@ -49,17 +51,18 @@ router.post('/api/v1/course', requireAuth, async (req, res) => {
   res.json({ Id: row.id, Name: row.name, Code: row.code });
 });
 
-router.put('/api/v1/course', requireAuth, async (req, res) => {
+router.put('/api/v1/course', requireAuth, requireStaff, async (req, res) => {
   const b = req.body || {};
   const row = await queryOne(
-    `UPDATE courses SET name = COALESCE($2, name), code = COALESCE($3, code), description = COALESCE($4, description) WHERE id = $1 RETURNING *`,
-    [b.Id, b.Name, b.Code, b.Description]
+    `UPDATE courses SET name = COALESCE($2, name), code = COALESCE($3, code), description = COALESCE($4, description) WHERE id = $1 AND campus_id = $5 RETURNING *`,
+    [b.Id, b.Name, b.Code, b.Description, req.auth.CampusId]
   );
-  res.json(row || { success: true });
+  if (!row) return res.status(404).json({ message: 'Course not found in campus' });
+  res.json(row);
 });
 
-router.delete('/api/v1/course/:id', requireAuth, async (req, res) => {
-  await query(`DELETE FROM courses WHERE id = $1`, [req.params.id]);
+router.delete('/api/v1/course/:id', requireAuth, requireStaff, async (req, res) => {
+  await query(`DELETE FROM courses WHERE id = $1 AND campus_id = $2`, [req.params.id, req.auth.CampusId]);
   res.json({ success: true });
 });
 
@@ -118,7 +121,7 @@ async function fetchStudents(campusId, kw = '') {
   return rows.rows;
 }
 
-router.post('/api/v1/student/search', requireAuth, async (req, res) => {
+router.post('/api/v1/student/search', requireAuth, requireStaff, async (req, res) => {
   const kw = (req.body?.FreeText || req.body?.SearchText || req.body?.Keyword || '').trim();
   const rows = await fetchStudents(req.auth.CampusId, kw);
   const items = rows.map((s, idx) => ({
@@ -150,7 +153,7 @@ router.post('/api/v1/student/search', requireAuth, async (req, res) => {
   res.json({ Items: items, TotalRecords: items.length, PageNumber: 1, TotalPages: 1 });
 });
 
-router.post('/api/v1/student/search-thin', requireAuth, async (req, res) => {
+router.post('/api/v1/student/search-thin', requireAuth, requireStaff, async (req, res) => {
   const kw = (req.body?.FreeText || req.body?.SearchText || req.body?.Keyword || '').trim();
   const rows = await fetchStudents(req.auth.CampusId, kw);
   res.json(rows.map((s, idx) => ({
@@ -170,7 +173,7 @@ router.post('/api/v1/student/search-thin', requireAuth, async (req, res) => {
   })));
 });
 
-router.get('/api/v1/student/quick-search', requireAuth, async (req, res) => {
+router.get('/api/v1/student/quick-search', requireAuth, requireStaff, async (req, res) => {
   const kw = (req.query.q || req.query.search || '').trim();
   const rows = await fetchStudents(req.auth.CampusId, kw);
   res.json(rows.map(s => ({
@@ -179,11 +182,11 @@ router.get('/api/v1/student/quick-search', requireAuth, async (req, res) => {
   })));
 });
 
-router.get(['/api/v1/student/:studentEnrollmentId', '/api/v1/student/:studentEnrollmentId/info', '/api/v1/student/:studentEnrollmentId/basic-info', '/api/v1/student/:studentEnrollmentId/basic-info-minimal'], requireAuth, async (req, res) => {
+router.get(['/api/v1/student/:studentEnrollmentId', '/api/v1/student/:studentEnrollmentId/info', '/api/v1/student/:studentEnrollmentId/basic-info', '/api/v1/student/:studentEnrollmentId/basic-info-minimal'], requireAuth, requireSelfOrStaff('studentEnrollmentId'), async (req, res) => {
   const s = await queryOne(
     `SELECT s.*, c.name AS course_name, b.name AS batch_name, b.section
-     FROM students s LEFT JOIN courses c ON c.id = s.course_id LEFT JOIN batches b ON b.id = s.batch_id WHERE s.id = $1`,
-    [req.params.studentEnrollmentId]
+     FROM students s LEFT JOIN courses c ON c.id = s.course_id LEFT JOIN batches b ON b.id = s.batch_id WHERE s.id = $1 AND s.campus_id = $2`,
+    [req.params.studentEnrollmentId, req.auth.CampusId]
   ).catch(() => null);
   if (!s) return res.status(404).json({ message: 'Student not found' });
   res.json({
@@ -197,7 +200,7 @@ router.get(['/api/v1/student/:studentEnrollmentId', '/api/v1/student/:studentEnr
   });
 });
 
-router.post('/api/v1/attendance/student/daily-attendance', requireAuth, async (req, res) => {
+router.post('/api/v1/attendance/student/daily-attendance', requireAuth, requireStaff, async (req, res) => {
   const records = Array.isArray(req.body?.Records) ? req.body.Records : [req.body];
   const date = req.body?.Date || new Date().toISOString().slice(0, 10);
   for (const r of records) {
@@ -225,10 +228,10 @@ router.get('/api/v1/fee/summary', requireAuth, async (req, res) => {
   res.json({ Settings: row?.data || { IsCashPaymentAllowed: true, IsOnlinePaymentAllowed: true }, FiscalLockDate: null, RecentLocks: [] });
 });
 
-router.get('/api/v1/fee/installment/student/:studentId/summary', requireAuth, async (req, res) => {
+router.get('/api/v1/fee/installment/student/:studentId/summary', requireAuth, requireSelfOrStaff('studentId'), async (req, res) => {
   const rows = await query(
-    `SELECT i.*, c.name AS category_name FROM fee_installments i LEFT JOIN fee_categories c ON c.id = i.fee_category_id WHERE i.student_id = $1 ORDER BY i.due_date`,
-    [req.params.studentId]
+    `SELECT i.*, c.name AS category_name FROM fee_installments i LEFT JOIN fee_categories c ON c.id = i.fee_category_id WHERE i.student_id = $1 AND i.campus_id = $2 ORDER BY i.due_date`,
+    [req.params.studentId, req.auth.CampusId]
   );
   let total = 0, waived = 0, paid = 0, fine = 0;
   const dueList = [], history = [];
@@ -255,7 +258,7 @@ router.get('/api/v1/fee/installment/student/:studentId/summary', requireAuth, as
   });
 });
 
-router.post('/api/v1/fee/payment-history', requireAuth, async (req, res) => {
+router.post('/api/v1/fee/payment-history', requireAuth, requireStaff, async (req, res) => {
   const rows = await query(
     `SELECT p.*, s.first_name, s.last_name, s.enrollment_no, s.father_name
      FROM payments p LEFT JOIN students s ON s.id = p.student_id WHERE p.campus_id = $1 ORDER BY p.payment_date DESC LIMIT 100`,
@@ -288,12 +291,21 @@ router.get('/api/v1/payment-gateway-config/active-providers', requireAuth, (req,
 router.post('/api/v1/online-payment/initiate', requireAuth, async (req, res) => {
   try {
     const b = req.body || {};
+    let payableAmount = Number(b.Amount || 0);
+    if (b.InstallmentId) {
+      const inst = await queryOne(`SELECT * FROM fee_installments WHERE id = $1 AND campus_id = $2`, [b.InstallmentId, req.auth.CampusId]);
+      if (!inst) return res.status(404).json({ message: 'Fee installment not found' });
+      payableAmount = Math.max(1, Number(inst.amount) - Number(inst.waiver_amount) - Number(inst.paid_amount));
+    }
+    if (!Number.isFinite(payableAmount) || payableAmount <= 0) payableAmount = 100;
+
+    const studentId = Number(req.auth.UserType) === 1 ? (b.StudentEnrollmentId || null) : (req.auth.StudentEnrollmentId || null);
     const receipt = `PAY-${Date.now()}`;
-    const order = await razorpayService.createOrder({ amountInr: b.Amount || 100, receipt, notes: { studentId: b.StudentEnrollmentId || '' } });
+    const order = await razorpayService.createOrder({ amountInr: payableAmount, receipt, notes: { studentId: studentId || '', installmentId: b.InstallmentId || '' } });
     const p = await queryOne(
-      `INSERT INTO payments (campus_id, student_id, reference_no, gateway_order_id, payment_mode, amount, status)
-       VALUES ($1, $2, $3, $4, 'Online', $5, 'Pending') RETURNING id`,
-      [req.auth.CampusId, b.StudentEnrollmentId || null, receipt, order.id, b.Amount || 100]
+      `INSERT INTO payments (campus_id, student_id, reference_no, gateway_order_id, payment_mode, amount, status, remarks)
+       VALUES ($1, $2, $3, $4, 'Online', $5, 'Pending', $6) RETURNING id`,
+      [req.auth.CampusId, studentId, receipt, order.id, payableAmount, b.InstallmentId ? `INST:${b.InstallmentId}` : null]
     );
     res.json({
       PaymentId: p.id, Provider: 'razorpay', OrderId: order.id,
@@ -301,7 +313,7 @@ router.post('/api/v1/online-payment/initiate', requireAuth, async (req, res) => 
       PrefillData: { name: req.auth.Name }
     });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    res.status(500).json({ message: 'Payment initiation failed' });
   }
 });
 
@@ -313,30 +325,54 @@ router.post('/api/v1/online-payment/verify', requireAuth, async (req, res) => {
     signature: b.Signature || b.razorpay_signature
   });
   if (!ok) return res.status(400).json({ IsSuccess: false, ErrorMessage: 'Invalid Razorpay signature' });
-  await query(
-    `UPDATE payments SET status = 'Completed', transaction_id = $2 WHERE gateway_order_id = $1 OR id::text = $3`,
-    [b.OrderId || b.razorpay_order_id || '', b.TransactionId || b.razorpay_payment_id || `TXN-${Date.now()}`, b.PaymentId || '']
-  );
-  if (b.Email) {
-    await emailService.sendEmail({ to: b.Email, subject: 'Fee Payment Receipt', htmlBody: `<p>Payment verified successfully (${b.TransactionId || b.OrderId}).</p>` });
+
+  const txResult = await withTransaction(async (client) => {
+    const payRow = (await client.query(
+      `UPDATE payments SET status = 'Completed', transaction_id = $2
+       WHERE (gateway_order_id = $1 OR id::text = $3) AND campus_id = $4 AND status != 'Completed'
+       RETURNING *`,
+      [b.OrderId || b.razorpay_order_id || '', b.TransactionId || b.razorpay_payment_id || `TXN-${Date.now()}`, b.PaymentId || '', req.auth.CampusId]
+    )).rows[0];
+
+    if (payRow && payRow.remarks && String(payRow.remarks).startsWith('INST:')) {
+      const instId = payRow.remarks.slice(5);
+      await client.query(
+        `UPDATE fee_installments
+         SET paid_amount = paid_amount + $2,
+             status = CASE WHEN paid_amount + $2 >= (amount - waiver_amount) THEN 'Paid' ELSE 'Partial' END
+         WHERE id = $1 AND campus_id = $3`,
+        [instId, payRow.amount, req.auth.CampusId]
+      );
+    }
+    return payRow;
+  });
+
+  if (b.Email && txResult) {
+    await emailService.sendEmail({ to: b.Email, subject: 'Fee Payment Receipt', htmlBody: `<p>Payment verified successfully (${b.TransactionId || b.OrderId}).</p>` }).catch(() => {});
   }
   res.json({ IsSuccess: true, TransactionId: b.TransactionId || b.razorpay_payment_id, GatewayOrderId: b.OrderId || b.razorpay_order_id });
 });
 
-router.post(['/api/v1/webhook/:campusId/razorpay', '/api/v1/webhook/razorpay'], async (req, res) => {
+router.post(['/api/v1/webhook/:campusId/razorpay', '/api/v1/webhook/razorpay'], webhookLimiter, async (req, res) => {
   const sig = req.headers['x-razorpay-signature'];
-  if (sig && !razorpayService.verifyWebhookSignature(req.rawBody || JSON.stringify(req.body || {}), sig)) {
-    return res.status(401).json({ message: 'Invalid Razorpay webhook signature' });
+  if (!razorpayService.verifyWebhookSignature(req.rawBody || JSON.stringify(req.body || {}), sig)) {
+    return res.status(401).json({ message: 'Invalid or missing Razorpay webhook signature' });
   }
   const orderId = req.body?.payload?.payment?.entity?.order_id;
   const paymentId = req.body?.payload?.payment?.entity?.id;
   if (orderId) {
-    await query(`UPDATE payments SET status = 'Completed', transaction_id = COALESCE($2, transaction_id) WHERE gateway_order_id = $1`, [orderId, paymentId || null]);
+    await withTransaction(async (client) => {
+      await client.query(
+        `UPDATE payments SET status = 'Completed', transaction_id = COALESCE($2, transaction_id)
+         WHERE gateway_order_id = $1 AND status != 'Completed'`,
+        [orderId, paymentId || null]
+      );
+    });
   }
-  res.json({ received: true });
+  return res.json({ received: true });
 });
 
-router.get('/api/v1/ledger', requireAuth, async (req, res) => {
+router.get('/api/v1/ledger', requireAuth, requireStaff, async (req, res) => {
   const rows = await query(`SELECT * FROM ledgers WHERE campus_id = $1 ORDER BY name`, [req.auth.CampusId]);
   res.json(rows.rows.map(l => ({
     Id: l.id, Name: l.name, GroupName: l.group_name, Code: l.code,
@@ -344,9 +380,9 @@ router.get('/api/v1/ledger', requireAuth, async (req, res) => {
   })));
 });
 
-router.post('/api/v1/accounting-export/tally/vouchers', requireAuth, async (req, res) => {
+router.post('/api/v1/accounting-export/tally/vouchers', requireAuth, requireStaff, async (req, res) => {
   const vouchers = await query(`SELECT * FROM vouchers WHERE campus_id = $1 ORDER BY voucher_date DESC`, [req.auth.CampusId]);
-  const xml = `<ENVELOPE><BODY><IMPORTDATA><REQUESTDESC><REPORTNAME>Vouchers</REPORTNAME></REQUESTDESC><REQUESTDATA>${vouchers.rows.map(v => `<TALLYMESSAGE><VOUCHER VCHTYPE="${v.voucher_type}"><VOUCHERNUMBER>${v.voucher_no}</VOUCHERNUMBER><NARRATION>${v.narration || ''}</NARRATION></VOUCHER></TALLYMESSAGE>`).join('')}</REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>`;
+  const xml = `<ENVELOPE><BODY><IMPORTDATA><REQUESTDESC><REPORTNAME>Vouchers</REPORTNAME></REQUESTDESC><REQUESTDATA>${vouchers.rows.map(v => `<TALLYMESSAGE><VOUCHER VCHTYPE="${escapeXml(v.voucher_type)}"><VOUCHERNUMBER>${escapeXml(v.voucher_no)}</VOUCHERNUMBER><NARRATION>${escapeXml(v.narration || '')}</NARRATION></VOUCHER></TALLYMESSAGE>`).join('')}</REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>`;
   res.setHeader('Content-Type', 'application/xml');
   res.send(xml);
 });

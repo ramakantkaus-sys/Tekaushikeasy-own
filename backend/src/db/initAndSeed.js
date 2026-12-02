@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
 const { pool, query } = require('./pool');
+const { runMigrations } = require('./migrations');
 const config = require('../config/env');
 
 const IDS = {
@@ -124,6 +125,7 @@ async function seedMultiRoleAndActivity() {
 async function initDatabase() {
   const schemaSql = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
   await pool.query(schemaSql);
+  await runMigrations();
 
   const existing = await query('SELECT id FROM organizations WHERE id = $1', [IDS.ORG_ID]);
   if (existing.rows.length > 0) {

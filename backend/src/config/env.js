@@ -3,10 +3,17 @@ const dotenv = require('dotenv');
 
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
+const isProd = (process.env.NODE_ENV || 'development') === 'production';
+const rawJwtSecret = (process.env.JWT_SECRET || '').trim();
+if (isProd && (!rawJwtSecret || rawJwtSecret === 'teckausigy-local-jwt-secret')) {
+  throw new Error('FATAL: JWT_SECRET must be set to a strong secret in NODE_ENV=production');
+}
+
 function parseDatabaseUrl(raw) {
   const u = new URL(raw);
   const sslMode = u.searchParams.get('sslmode');
-  const useSsl = process.env.PGSSL === 'false' ? false : sslMode === 'disable' ? false : { rejectUnauthorized: false };
+  const strictSsl = process.env.PGSSL_STRICT === 'true';
+  const useSsl = process.env.PGSSL === 'false' ? false : sslMode === 'disable' ? false : { rejectUnauthorized: strictSsl };
   return {
     host: u.hostname,
     port: Number(u.port || 5432),
@@ -19,14 +26,26 @@ function parseDatabaseUrl(raw) {
   };
 }
 
+const port = Number(process.env.PORT || 8080);
+const appBaseUrl = (process.env.APP_BASE_URL || `http://localhost:${port}`).replace(/\/$/, '');
+const allowedOrigins = new Set([
+  `http://localhost:${port}`,
+  `http://127.0.0.1:${port}`,
+  'http://localhost:4200',
+  appBaseUrl,
+  ...String(process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean)
+]);
+
 module.exports = {
-  port: Number(process.env.PORT || 8080),
+  port,
   nodeEnv: process.env.NODE_ENV || 'development',
-  appBaseUrl: (process.env.APP_BASE_URL || 'http://localhost:8080').replace(/\/$/, ''),
-  jwtSecret: process.env.JWT_SECRET || 'teckausigy-local-jwt-secret',
+  isProd,
+  appBaseUrl,
+  allowedOrigins,
+  jwtSecret: rawJwtSecret || 'teckausigy-local-jwt-secret',
   jwtExpiresIn: Number(process.env.JWT_EXPIRES_IN || 86400),
   refreshTokenDays: Number(process.env.REFRESH_TOKEN_EXPIRES_DAYS || 7),
-  crmWebhookApiKey: process.env.CRM_WEBHOOK_API_KEY || 'local_crm_webhook_key',
+  crmWebhookApiKey: (process.env.CRM_WEBHOOK_API_KEY || (isProd ? '' : 'local_crm_webhook_key')).trim(),
 
   pg: process.env.DATABASE_URL
     ? parseDatabaseUrl(process.env.DATABASE_URL)
@@ -50,7 +69,7 @@ module.exports = {
   razorpay: {
     keyId: (process.env.RAZORPAY_KEY_ID || '').trim(),
     keySecret: (process.env.RAZORPAY_KEY_SECRET || '').trim(),
-    webhookSecret: (process.env.RAZORPAY_WEBHOOK_SECRET || 'local_webhook_secret').trim(),
+    webhookSecret: (process.env.RAZORPAY_WEBHOOK_SECRET || (isProd ? '' : 'local_webhook_secret')).trim(),
     merchantName: (process.env.RAZORPAY_MERCHANT_NAME || 'Teckausigy Campus').trim()
   },
 

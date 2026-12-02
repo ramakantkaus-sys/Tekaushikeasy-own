@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const Razorpay = require('razorpay');
 const config = require('../config/env');
+const { safeEqualText } = require('../utils/security');
 
 let client = null;
 function getRazorpay() {
@@ -35,21 +36,27 @@ async function createOrder({ amountInr, receipt, notes = {} }) {
 }
 
 function verifyPaymentSignature({ orderId, paymentId, signature }) {
-  if (!config.razorpay.keySecret) return true; // sandbox mode
+  const secret = config.razorpay.keySecret || (config.isProd ? '' : config.jwtSecret);
+  if (!secret) return false;
+  if (!config.razorpay.keySecret && !signature) {
+    // Allow explicit sandbox confirm ONLY outside production when signature is omitted
+    return !config.isProd;
+  }
+  if (!orderId || !paymentId || !signature) return false;
   const expected = crypto
-    .createHmac('sha256', config.razorpay.keySecret)
+    .createHmac('sha256', secret)
     .update(`${orderId}|${paymentId}`)
     .digest('hex');
-  return expected === signature;
+  return safeEqualText(expected, signature);
 }
 
 function verifyWebhookSignature(rawBody, signature) {
-  if (!config.razorpay.webhookSecret) return false;
+  if (!config.razorpay.webhookSecret || !signature) return false;
   const expected = crypto
     .createHmac('sha256', config.razorpay.webhookSecret)
-    .update(rawBody)
+    .update(rawBody || '')
     .digest('hex');
-  return expected === signature;
+  return safeEqualText(expected, signature);
 }
 
 module.exports = { createOrder, verifyPaymentSignature, verifyWebhookSignature };

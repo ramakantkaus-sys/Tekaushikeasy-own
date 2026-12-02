@@ -2,7 +2,9 @@ const crypto = require('crypto');
 const express = require('express');
 const multer = require('multer');
 const { query, queryOne } = require('../db/pool');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, requireStaff, requireSuperAdminOrAcl } = require('../middleware/auth');
+const { aiLimiter, uploadLimiter } = require('../middleware/rateLimit');
+const { isAllowedUpload } = require('../utils/security');
 const config = require('../config/env');
 const groqAi = require('../integrations/groqAi');
 const r2Storage = require('../integrations/r2Storage');
@@ -13,12 +15,21 @@ const smsService = require('../integrations/smsService');
 const chategyHub = require('../realtime/chategyHub');
 
 const router = express.Router();
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 100 * 1024 * 1024 } });
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 25 * 1024 * 1024 },
+  fileFilter(_req, file, cb) {
+    if (!isAllowedUpload(file.originalname)) {
+      return cb(new Error('Unsupported or potentially unsafe file extension'));
+    }
+    return cb(null, true);
+  }
+});
 
 // -----------------------------------------------------------------------------
 // 1. AI ASSISTANT, AI REPORTING (GROQ NL->SQL), INTELLICHAT
 // -----------------------------------------------------------------------------
-router.get('/api/v1/ai/assistant/do-ai', requireAuth, async (req, res) => {
+router.get('/api/v1/ai/assistant/do-ai', requireAuth, aiLimiter, async (req, res) => {
   try {
     const out = await groqAi.doAiText(req.query.action || 'Improve and polish this text', req.query.text || '');
     res.json({ result: out, Result: out });
@@ -27,7 +38,7 @@ router.get('/api/v1/ai/assistant/do-ai', requireAuth, async (req, res) => {
   }
 });
 
-router.get('/api/v1/ai/assistant/rewrite', requireAuth, async (req, res) => {
+router.get('/api/v1/ai/assistant/rewrite', requireAuth, aiLimiter, async (req, res) => {
   try {
     const out = await groqAi.doAiText(`Rewrite this cleanly in ${req.query.tone || 'professional'} tone`, req.query.text || '');
     res.json({ result: out, Result: out });
@@ -36,7 +47,7 @@ router.get('/api/v1/ai/assistant/rewrite', requireAuth, async (req, res) => {
   }
 });
 
-router.post('/api/v1/ai/assistant/custom-prompt', requireAuth, async (req, res) => {
+router.post('/api/v1/ai/assistant/custom-prompt', requireAuth, aiLimiter, async (req, res) => {
   try {
     const out = await groqAi.doAiText(req.body?.Prompt || 'Summarize', req.body?.Text || req.body?.Context || '');
     res.json({ result: out, Result: out });
@@ -45,16 +56,16 @@ router.post('/api/v1/ai/assistant/custom-prompt', requireAuth, async (req, res) 
   }
 });
 
-router.post('/api/v1/ai/reporting/query', requireAuth, async (req, res) => {
+router.post('/api/v1/ai/reporting/query', requireAuth, requireSuperAdminOrAcl('access_ai_report_engine'), aiLimiter, async (req, res) => {
   try {
     const result = await groqAi.runAiSqlReport(req.body?.Query || 'List recent 10 enquiries');
     res.json(result);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    res.status(400).json({ message: err.message });
   }
 });
 
-router.post('/api/v1/ai/chat/chat', requireAuth, async (req, res) => {
+router.post('/api/v1/ai/chat/chat', requireAuth, aiLimiter, async (req, res) => {
   try {
     const msg = req.body?.Message || req.body?.Prompt || req.body?.query || 'Hello';
     const reply = await groqAi.completeChat([
@@ -75,10 +86,11 @@ router.get('/api/v1/lms/course', requireAuth, async (req, res) => {
   res.json(rows.rows.map(c => ({ Id: c.id, Title: c.title, Description: c.description, CourseId: c.course_id, IsPublished: c.is_published })));
 });
 
-router.post('/api/v1/lms/asset/upload/initiate', requireAuth, async (req, res) => {
+router.post('/api/v1/lms/asset/upload/initiate', requireAuth, requireStaff, uploadLimiter, async (req, res) => {
   const b = req.body || {};
   const fileName = b.FileName || `asset_${Date.now()}.bin`;
-  const key = `dpslc01/lms/${Date.now()}_${fileName}`;
+  if (!isAllowedUpload(fileName)) return res.status(400).json({ message: 'Unsupported file extension' });
+  const key = `${req.auth.CampusId}/lms/${Date.now()}_${fileName.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
   const asset = await queryOne(
     `INSERT INTO lms_assets (campus_id, title, file_name, mime_type, size_bytes, storage_provider, storage_key, upload_status)
      VALUES ($1, $2, $3, $4, $5, $6, $7, 'Initiated') RETURNING *`,
@@ -88,30 +100,34 @@ router.post('/api/v1/lms/asset/upload/initiate', requireAuth, async (req, res) =
   res.json({ AssetId: asset.id, UploadUrl: uploadUrl, Key: key, Provider: config.storage.provider });
 });
 
-router.post('/api/v1/lms/asset/upload/complete', requireAuth, async (req, res) => {
+router.post('/api/v1/lms/asset/upload/complete', requireAuth, requireStaff, async (req, res) => {
   const assetId = req.body?.AssetId;
-  await query(`UPDATE lms_assets SET upload_status = 'Completed' WHERE id = $1`, [assetId]);
+  await query(`UPDATE lms_assets SET upload_status = 'Completed' WHERE id = $1 AND campus_id = $2`, [assetId, req.auth.CampusId]);
   res.json({ success: true, AssetId: assetId });
 });
 
 router.get('/api/v1/lms/asset/upload/:assetId/playback-url', requireAuth, async (req, res) => {
-  const asset = await queryOne(`SELECT * FROM lms_assets WHERE id = $1`, [req.params.assetId]);
+  const asset = await queryOne(`SELECT * FROM lms_assets WHERE id = $1 AND campus_id = $2`, [req.params.assetId, req.auth.CampusId]);
   if (!asset) return res.status(404).json({ message: 'Asset not found' });
   const url = await r2Storage.getPresignedDownloadUrl(asset.storage_key);
   res.json({ Url: url, PlaybackUrl: url, FileName: asset.file_name });
 });
 
-router.post('/api/v1/lms/asset/upload-direct', requireAuth, upload.single('file'), async (req, res) => {
-  if (!req.file) return res.status(400).json({ message: 'No file provided' });
-  const key = `dpslc01/uploads/${Date.now()}_${req.file.originalname}`;
-  const stored = await r2Storage.putObject(key, req.file.buffer, req.file.mimetype);
-  const asset = await queryOne(
-    `INSERT INTO lms_assets (campus_id, title, file_name, mime_type, size_bytes, storage_provider, storage_key, upload_status)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, 'Completed') RETURNING *`,
-    [req.auth.CampusId, req.file.originalname, req.file.originalname, req.file.mimetype, req.file.size, stored.provider, key]
-  );
-  const url = await r2Storage.getPresignedDownloadUrl(key);
-  res.json({ AssetId: asset.id, Key: key, Url: url });
+router.post('/api/v1/lms/asset/upload-direct', requireAuth, requireStaff, uploadLimiter, (req, res) => {
+  upload.single('file')(req, res, async (err) => {
+    if (err) return res.status(400).json({ message: err.message || 'Upload validation failed' });
+    if (!req.file) return res.status(400).json({ message: 'No file provided' });
+    const safeName = req.file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const key = `${req.auth.CampusId}/uploads/${Date.now()}_${safeName}`;
+    const stored = await r2Storage.putObject(key, req.file.buffer, req.file.mimetype);
+    const asset = await queryOne(
+      `INSERT INTO lms_assets (campus_id, title, file_name, mime_type, size_bytes, storage_provider, storage_key, upload_status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'Completed') RETURNING *`,
+      [req.auth.CampusId, req.file.originalname, safeName, req.file.mimetype, req.file.size, stored.provider, key]
+    );
+    const url = await r2Storage.getPresignedDownloadUrl(key);
+    return res.json({ AssetId: asset.id, Key: key, Url: url });
+  });
 });
 
 // -----------------------------------------------------------------------------
@@ -142,11 +158,15 @@ router.post('/api/v1/chategy/conversations', requireAuth, async (req, res) => {
 });
 
 router.get('/api/v1/chategy/conversations/:conversationId/messages', requireAuth, async (req, res) => {
+  const conv = await queryOne(`SELECT id FROM chategy_conversations WHERE id = $1 AND campus_id = $2`, [req.params.conversationId, req.auth.CampusId]);
+  if (!conv) return res.status(404).json({ message: 'Conversation not found' });
   const rows = await query(`SELECT * FROM chategy_messages WHERE conversation_id = $1 ORDER BY created_at ASC`, [req.params.conversationId]);
   res.json(rows.rows.map(m => ({ Id: m.id, ConversationId: m.conversation_id, SenderUserId: m.sender_user_id, SenderName: m.sender_name, Body: m.body, CreatedOn: m.created_at })));
 });
 
 router.post('/api/v1/chategy/conversations/:conversationId/messages', requireAuth, async (req, res) => {
+  const conv = await queryOne(`SELECT id FROM chategy_conversations WHERE id = $1 AND campus_id = $2`, [req.params.conversationId, req.auth.CampusId]);
+  if (!conv) return res.status(404).json({ message: 'Conversation not found' });
   const row = await queryOne(
     `INSERT INTO chategy_messages (conversation_id, sender_user_id, sender_name, body) VALUES ($1, $2, $3, $4) RETURNING *`,
     [req.params.conversationId, req.auth.UserId, req.auth.Name, req.body?.Body || req.body?.Message || '']
@@ -159,21 +179,21 @@ router.post('/api/v1/chategy/conversations/:conversationId/messages', requireAut
 // -----------------------------------------------------------------------------
 // 4. WHATSAPP CLOUD API, SMS (TWILIO), EMAIL (GMAIL SMTP)
 // -----------------------------------------------------------------------------
-router.get('/api/v1/notifications/whatsapp/chats/webhook-url', requireAuth, (req, res) => {
+router.get('/api/v1/notifications/whatsapp/chats/webhook-url', requireAuth, requireStaff, (req, res) => {
   res.json({ WebhookUrl: `${config.appBaseUrl}/api/webhook/chat/${req.auth.CampusId}/whatsapp` });
 });
 
-router.get('/api/v1/notifications/whatsapp/chats/sessions', requireAuth, async (req, res) => {
+router.get('/api/v1/notifications/whatsapp/chats/sessions', requireAuth, requireStaff, async (req, res) => {
   const rows = await query(`SELECT * FROM whatsapp_sessions WHERE campus_id = $1 ORDER BY last_message_at DESC`, [req.auth.CampusId]);
   res.json(rows.rows.map(s => ({ Id: s.id, PhoneNumber: s.phone_number, ProfileName: s.profile_name, UnreadCount: s.unread_count, IsActive: s.is_active, LastMessageAt: s.last_message_at })));
 });
 
-router.get('/api/v1/notification/template/whatsapp', requireAuth, async (req, res) => {
+router.get('/api/v1/notification/template/whatsapp', requireAuth, requireStaff, async (req, res) => {
   const rows = await query(`SELECT * FROM whatsapp_templates WHERE campus_id = $1 ORDER BY name`, [req.auth.CampusId]);
   res.json(rows.rows.map(t => ({ Id: t.id, Name: t.name, Event: t.event, LanguageCode: t.language_code, BodyText: t.body_text, Status: t.status, IsEnabled: t.is_enabled })));
 });
 
-router.post('/api/v1/notification/template/whatsapp/sync', requireAuth, async (req, res) => {
+router.post('/api/v1/notification/template/whatsapp/sync', requireAuth, requireStaff, async (req, res) => {
   try {
     const templates = await whatsappService.fetchMetaTemplates();
     for (const t of templates) {
@@ -189,7 +209,7 @@ router.post('/api/v1/notification/template/whatsapp/sync', requireAuth, async (r
   }
 });
 
-router.post('/api/v1/notifications/whatsapp/send', requireAuth, async (req, res) => {
+router.post('/api/v1/notifications/whatsapp/send', requireAuth, requireStaff, async (req, res) => {
   const out = await whatsappService.sendTextMessage({ to: req.body?.To || req.body?.PhoneNumber, text: req.body?.Message || '', campusId: req.auth.CampusId });
   res.json(out);
 });
@@ -216,13 +236,13 @@ router.post(['/api/v1/webhook/:campusId/whatsapp', '/api/webhook/chat/:campusId/
   res.sendStatus(200);
 });
 
-router.post('/api/v1/email/send', requireAuth, async (req, res) => {
+router.post('/api/v1/email/send', requireAuth, requireStaff, async (req, res) => {
   const b = req.body || {};
   const out = await emailService.sendEmail({ to: b.To, cc: b.Cc, bcc: b.Bcc, subject: b.Subject, htmlBody: b.HtmlBody, textBody: b.TextBody, campusId: req.auth.CampusId });
   res.json(out);
 });
 
-router.post('/api/v1/sms/send', requireAuth, async (req, res) => {
+router.post('/api/v1/sms/send', requireAuth, requireStaff, async (req, res) => {
   const out = await smsService.sendSms({ to: req.body?.To || req.body?.Mobile, message: req.body?.Message || '', campusId: req.auth.CampusId });
   res.json(out);
 });
