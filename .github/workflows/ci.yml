@@ -49,11 +49,8 @@ jobs:
       - name: Build Angular 19 Production Bundle (/erp/)
         run: cd frontend-raw && npm run build
 
-      - name: Copy Angular 19 Compiled Output to frontend-compiled
-        run: |
-          rm -rf frontend-compiled
-          mkdir -p frontend-compiled
-          cp -r frontend-raw/dist/teckausigy-angular/browser frontend-compiled/browser || true
+      - name: Verify Angular 19 Build Output Exists
+        run: test -f frontend-compiled/browser/index.html
 
       - name: Boot Express + PostgreSQL 16 & Run Security/IDOR/Load Suite
         env:
